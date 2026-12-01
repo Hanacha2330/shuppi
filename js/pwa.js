@@ -1,90 +1,144 @@
 /**
  * ============================================================
- * pwa.js ― PWA（ホーム画面追加・オフライン動作）の初期化処理
+ * pwa.js ― PWA（iPhone・Android ホーム画面追加・オフライン動作）制御
  * ============================================================
- * Android Chrome と iOS Safari ではホーム画面への追加方法が異なるため、
- * それぞれのOSに合わせた案内表示と Service Worker の登録を行います。
+ * Service Worker の登録に加え、Android のネイティブインストールダイアログ起動と、
+ * iPhone（Safari等）や非対応ブラウザ向けの案内モーダル表示を行います。
+ * スマホでサイト閲覧中は常に「インストール」ボタンからホーム画面へ追加できます。
  */
+
+import {
+  isSettingsOpen,
+  isGuideOpen,
+  setSettingsVisible,
+  setGuideVisible,
+  renderInstallModalPlatform,
+  setInstallModalVisible
+} from './modals.js?v=12';
 
 /**
  * オフライン動作のための Service Worker（sw.js）を登録します。
  */
 function registerServiceWorker() {
-  // Service Worker は https:// または localhost / 127.0.0.1（isSecureContext）でのみ動作します
   if ('serviceWorker' in navigator && window.isSecureContext) {
-    // updateViaCache: 'none' により古い sw.js がブラウザキャッシュから返されるのを防ぐ
-    navigator.serviceWorker.register('./sw.js?v=11', { scope: './', updateViaCache: 'none' }).catch(() => {
+    navigator.serviceWorker.register('./sw.js?v=12', { scope: './', updateViaCache: 'none' }).catch(() => {
       // 未対応環境や登録失敗時でもアプリ本体の利用は止めない
     });
   }
 }
 
 /**
- * Android 向けの「アプリをインストール」ボタンを制御します。
- * ブラウザがインストール可能と判断したときに発火する beforeinstallprompt を捕捉します。
+ * すでにホーム画面アイコンから全画面（スタンドアロン）起動しているかを判定します。
+ *
+ * @returns {boolean}
  */
-function setupAndroidInstallPrompt() {
-  const installBtn = document.getElementById('android-install-btn');
-  if (!installBtn) return;
+export function isRunningStandalone() {
+  return Boolean(window.navigator.standalone)
+    || window.matchMedia?.('(display-mode: standalone)').matches
+    || window.matchMedia?.('(display-mode: fullscreen)').matches
+    || false;
+}
+
+/**
+ * 端末OS・スマホ画面・アプリ内ブラウザ（LINE等）かどうかを判定します。
+ *
+ * @returns {{ platform: 'ios'|'android'|'other', isMobile: boolean, isInAppBrowser: boolean }}
+ */
+export function detectInstallEnvironment() {
+  const ua = (window.navigator.userAgent || '').toLowerCase();
+  // iPadOS 13以降は User-Agent が MacIntel になるためタッチ点数も併せて判定する
+  const isIos = /iphone|ipad|ipod/.test(ua)
+    || (window.navigator.platform === 'MacIntel' && window.navigator.maxTouchPoints > 1);
+  const isAndroid = /android/.test(ua);
+  const isTouchNarrowScreen = window.matchMedia?.('(max-width: 768px) and (pointer: coarse)').matches ?? false;
+  const isInAppBrowser = /line\/|instagram|fban|fbav|twitter|wv\)/.test(ua);
+
+  const platform = isIos ? 'ios' : (isAndroid ? 'android' : 'other');
+  const isMobile = isIos || isAndroid || isTouchNarrowScreen;
+
+  return { platform, isMobile, isInAppBrowser };
+}
+
+/**
+ * iPhone / Android 向けのインストールボタン・設定内導線とモーダル操作を初期化します。
+ */
+export function setupPWA() {
+  registerServiceWorker();
+
+  const headerInstallBtn = document.getElementById('btn-install-app');
+  const settingsInstallSection = document.getElementById('settings-install-section');
+  const settingsInstallBtn = document.getElementById('btn-settings-install');
 
   let deferredPrompt = null;
 
+  const syncInstallButtonsVisibility = () => {
+    const standalone = isRunningStandalone();
+    const env = detectInstallEnvironment();
+
+    // スタンドアロン起動時は非表示、ブラウザ閲覧中はスマホ・タブレットなら常にヘッダー表示する
+    if (headerInstallBtn) {
+      headerInstallBtn.hidden = standalone || (!env.isMobile && !deferredPrompt);
+    }
+    if (settingsInstallSection) {
+      settingsInstallSection.hidden = standalone;
+    }
+  };
+
+  const triggerInstallFlow = async () => {
+    if (deferredPrompt) {
+      deferredPrompt.prompt();
+      const choice = await deferredPrompt.userChoice;
+      deferredPrompt = null;
+      if (choice?.outcome === 'accepted') {
+        syncInstallButtonsVisibility();
+        return;
+      }
+      syncInstallButtonsVisibility();
+    }
+
+    const currentMode = document.body.dataset.mode;
+    if (isSettingsOpen()) setSettingsVisible(false, currentMode);
+    if (isGuideOpen()) setGuideVisible(false, currentMode);
+
+    const env = detectInstallEnvironment();
+    const defaultPlatform = env.platform === 'android' ? 'android' : 'ios';
+    setInstallModalVisible(true, defaultPlatform, env.isInAppBrowser);
+  };
+
+  // Android Chrome 等がインストール可能イベントを発火したときにダイアログを保持
   window.addEventListener('beforeinstallprompt', (event) => {
-    // ブラウザ標準の自動ミニバナーを抑止し、ヘッダーのボタンから任意のタイミングで出せるようにする
     event.preventDefault();
     deferredPrompt = event;
-    installBtn.hidden = false;
+    syncInstallButtonsVisibility();
   });
 
   window.addEventListener('appinstalled', () => {
     deferredPrompt = null;
-    installBtn.hidden = true;
+    syncInstallButtonsVisibility();
   });
 
-  installBtn.addEventListener('click', async () => {
-    if (!deferredPrompt) return;
-    deferredPrompt.prompt();
-    await deferredPrompt.userChoice;
-    deferredPrompt = null;
-    installBtn.hidden = true;
+  window.addEventListener('pageshow', syncInstallButtonsVisibility);
+
+  headerInstallBtn?.addEventListener('click', triggerInstallFlow);
+  settingsInstallBtn?.addEventListener('click', triggerInstallFlow);
+
+  // インストール案内モーダル内の iPhone / Android 手順タブ切り替え
+  document.getElementById('install-tab-ios')?.addEventListener('click', () => {
+    renderInstallModalPlatform('ios', detectInstallEnvironment().isInAppBrowser);
   });
-}
+  document.getElementById('install-tab-android')?.addEventListener('click', () => {
+    renderInstallModalPlatform('android', detectInstallEnvironment().isInAppBrowser);
+  });
 
-/**
- * iOS Safari 向けの「ホーム画面に追加」案内バナーを制御します。
- * iOS にはインストールボタンAPIが無いため、通常のブラウザで開いているときだけ案内を出します。
- */
-function setupIosInstallBanner() {
-  const iosBanner = document.getElementById('ios-install-banner');
-  const closeBannerBtn = document.getElementById('close-ios-banner');
+  // インストール案内モーダルを閉じる操作
+  const closeInstallModal = () => setInstallModalVisible(false);
+  document.getElementById('btn-close-install')?.addEventListener('click', closeInstallModal);
+  document.getElementById('btn-done-install')?.addEventListener('click', closeInstallModal);
+  document.getElementById('install-modal')?.addEventListener('click', (event) => {
+    if (event.target.id === 'install-modal') {
+      closeInstallModal();
+    }
+  });
 
-  if (closeBannerBtn && iosBanner) {
-    closeBannerBtn.addEventListener('click', () => {
-      iosBanner.hidden = true;
-    });
-  }
-
-  if (!iosBanner) return;
-
-  const ua = window.navigator.userAgent.toLowerCase();
-  // iPadOS 13以降は User-Agent が MacIntel になるため、タッチ操作の可否もあわせて判定する
-  const isIos = /iphone|ipad|ipod/.test(ua)
-    || (window.navigator.platform === 'MacIntel' && window.navigator.maxTouchPoints > 1);
-
-  // すでにホーム画面から起動（スタンドアロンモード）していれば案内は出さない
-  const isInStandaloneMode = Boolean(window.navigator.standalone)
-    || window.matchMedia('(display-mode: standalone)').matches;
-
-  if (isIos && !isInStandaloneMode) {
-    iosBanner.hidden = false;
-  }
-}
-
-/**
- * PWA関連のセットアップをまとめて初期化します。
- */
-export function setupPWA() {
-  registerServiceWorker();
-  setupAndroidInstallPrompt();
-  setupIosInstallBanner();
+  syncInstallButtonsVisibility();
 }

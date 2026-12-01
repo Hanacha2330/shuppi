@@ -16,10 +16,18 @@ import {
   SHIFT_TIME_UNITS,
   DEFAULT_SHIFT_TIME_UNIT,
   SHIFT_DEDUCTION_TYPES,
+  SHIFT_COLORS,
+  getCurrentYearMonth,
   createDefaultData,
   createStudentDefaultProfile,
   createWorkerDefaultProfile
-} from './constants.js?v=11';
+} from './constants.js?v=12';
+import {
+  isValidDateString,
+  parseYearMonth,
+  formatYearMonth,
+  normalizeShiftColor
+} from './shiftCalculator.js?v=12';
 
 let lastGeneratedId = 0;
 
@@ -180,6 +188,67 @@ function buildMigratedShiftsFromHours(legacyHours) {
   return shifts;
 }
 
+/**
+ * 旧バージョン（v11 の shifts 配列／v10 の hours）を、
+ * 新しい「保存済みシフト内容（shiftTemplates）」と「カレンダー上の日別シフト（calendarShifts）」へ変換します。
+ */
+function convertLegacyShiftsToCalendar(legacyShifts, shiftMonth) {
+  const { year, month } = parseYearMonth(shiftMonth);
+  const daysInMonth = new Date(year, month, 0).getDate();
+  const ymPrefix = formatYearMonth(year, month);
+
+  const templateMap = new Map();
+  const shiftTemplates = [];
+  const calendarShifts = [];
+  let cursorDayIndex = 0;
+
+  legacyShifts.forEach((item) => {
+    if (!item || typeof item !== 'object') return;
+    const startTime = normalizeTimeString(item.startTime);
+    const endTime = normalizeTimeString(item.endTime);
+    if (!startTime || !endTime) return;
+
+    const label = String(item.label || 'シフト').trim() || 'シフト';
+    const breakMinutes = Math.round(toFiniteNumber(item.breakMinutes, 0, 0, 720));
+    const key = `${label}|${startTime}|${endTime}|${breakMinutes}`;
+
+    let tpl = templateMap.get(key);
+    if (!tpl) {
+      tpl = {
+        id: resolveId(item.id),
+        label,
+        startTime,
+        endTime,
+        breakMinutes,
+        color: SHIFT_COLORS[shiftTemplates.length % SHIFT_COLORS.length]
+      };
+      templateMap.set(key, tpl);
+      shiftTemplates.push(tpl);
+    }
+
+    if (item.active !== false) {
+      const daysCount = Math.round(toFiniteNumber(item.days, 1, 1, MAX_DAYS_IN_MONTH));
+      for (let i = 0; i < daysCount; i += 1) {
+        const dayNum = (cursorDayIndex % daysInMonth) + 1;
+        cursorDayIndex += 1;
+        calendarShifts.push({
+          id: generateId(),
+          date: `${ymPrefix}-${String(dayNum).padStart(2, '0')}`,
+          templateId: tpl.id,
+          label: tpl.label,
+          startTime: tpl.startTime,
+          endTime: tpl.endTime,
+          breakMinutes: tpl.breakMinutes,
+          color: tpl.color
+        });
+      }
+    }
+  });
+
+  calendarShifts.sort((a, b) => a.date.localeCompare(b.date) || (a.id - b.id));
+  return { shiftTemplates, calendarShifts };
+}
+
 /** 学生プロファイルを正規化します */
 function normalizeStudentProfile(raw) {
   const defaults = createStudentDefaultProfile();
@@ -194,35 +263,76 @@ function normalizeStudentProfile(raw) {
   const rawUnit = Number(rawIncome.timeUnit);
   const timeUnit = SHIFT_TIME_UNITS.includes(rawUnit) ? rawUnit : DEFAULT_SHIFT_TIME_UNIT;
 
-  // 旧形式（v10以前の hours のみ保存）かどうかを判別し、既存のバイト時間を見込み計算へ引き継ぐ
-  const hasExplicitShifts = Array.isArray(raw.shifts);
+  // 表示中・集計対象の年月（"YYYY-MM"）を検証
+  const parsedMonth = parseYearMonth(raw.shiftMonth);
+  const shiftMonth = typeof raw.shiftMonth === 'string' && /^\d{4}-(0[1-9]|1[0-2])$/.test(raw.shiftMonth)
+    ? formatYearMonth(parsedMonth.year, parsedMonth.month)
+    : getCurrentYearMonth();
+
+  const hasCalendarShifts = Array.isArray(raw.calendarShifts);
+  const hasLegacyShifts = Array.isArray(raw.shifts);
   const legacyHours = toFiniteNumber(rawIncome.hours, 50, 0);
 
-  let shifts;
-  if (hasExplicitShifts) {
-    shifts = raw.shifts
+  let shiftTemplates;
+  let calendarShifts;
+
+  if (hasCalendarShifts) {
+    // 最新（v12 カレンダー形式）のデータをそのまま正規化
+    shiftTemplates = Array.isArray(raw.shiftTemplates)
+      ? raw.shiftTemplates
+          .filter((item) => item && typeof item === 'object')
+          .map((item) => {
+            const startTime = normalizeTimeString(item.startTime);
+            const endTime = normalizeTimeString(item.endTime);
+            if (!startTime || !endTime) return null;
+            return {
+              id: resolveId(item.id),
+              label: String(item.label || 'シフト').trim() || 'シフト',
+              startTime,
+              endTime,
+              breakMinutes: Math.round(toFiniteNumber(item.breakMinutes, 0, 0, 720)),
+              color: normalizeShiftColor(item.color)
+            };
+          })
+          .filter(Boolean)
+      : defaults.shiftTemplates;
+
+    calendarShifts = raw.calendarShifts
       .filter((item) => item && typeof item === 'object')
       .map((item) => {
         const startTime = normalizeTimeString(item.startTime);
         const endTime = normalizeTimeString(item.endTime);
-        if (!startTime || !endTime) return null;
+        if (!isValidDateString(item.date) || !startTime || !endTime) return null;
         return {
           id: resolveId(item.id),
+          date: item.date,
+          templateId: item.templateId ?? null,
           label: String(item.label || 'シフト').trim() || 'シフト',
           startTime,
           endTime,
           breakMinutes: Math.round(toFiniteNumber(item.breakMinutes, 0, 0, 720)),
-          days: Math.round(toFiniteNumber(item.days, 1, 1, MAX_DAYS_IN_MONTH)),
-          active: item.active !== false
+          color: normalizeShiftColor(item.color)
         };
       })
-      .filter(Boolean);
+      .filter(Boolean)
+      .sort((a, b) => a.date.localeCompare(b.date) || (a.id - b.id));
+  } else if (hasLegacyShifts) {
+    // 旧（v11 リスト形式）からカレンダー＆テンプレート形式へ自動移行
+    const converted = convertLegacyShiftsToCalendar(raw.shifts, shiftMonth);
+    shiftTemplates = converted.shiftTemplates;
+    calendarShifts = converted.calendarShifts;
   } else if (legacyHours <= 0) {
-    shifts = [];
+    shiftTemplates = [];
+    calendarShifts = [];
   } else if (legacyHours === 50) {
-    shifts = defaults.shifts;
+    shiftTemplates = defaults.shiftTemplates;
+    calendarShifts = defaults.calendarShifts;
   } else {
-    shifts = buildMigratedShiftsFromHours(legacyHours);
+    // 旧（v10 hours のみ）からカレンダー＆テンプレート形式へ自動移行
+    const migratedBlocks = buildMigratedShiftsFromHours(legacyHours);
+    const converted = convertLegacyShiftsToCalendar(migratedBlocks, shiftMonth);
+    shiftTemplates = converted.shiftTemplates;
+    calendarShifts = converted.calendarShifts;
   }
 
   let shiftDeductions;
@@ -238,7 +348,7 @@ function normalizeStudentProfile(raw) {
         amount: Math.round(toFiniteNumber(item.amount, 0, 0)),
         active: item.active !== false
       }));
-  } else if (!hasExplicitShifts && legacyHours === 50) {
+  } else if (!hasCalendarShifts && !hasLegacyShifts && legacyHours === 50) {
     shiftDeductions = defaults.shiftDeductions;
   } else {
     shiftDeductions = [];
@@ -257,10 +367,54 @@ function normalizeStudentProfile(raw) {
       wallLimit: toFiniteNumber(rawIncome.wallLimit, defaults.income.wallLimit, 1),
       ytdIncome: toFiniteNumber(rawIncome.ytdIncome, defaults.income.ytdIncome, 0)
     },
-    shifts,
+    shiftMonth,
+    shiftTemplates,
+    calendarShifts,
     shiftDeductions,
     ...lists
   };
+}
+
+/**
+ * 新しく入力したシフト内容を「保存済みシフト（shiftTemplates）」へ追加または重複統合します。
+ *
+ * @param {object} studentProfile
+ * @param {object} draft
+ * @returns {object}
+ */
+export function upsertShiftTemplate(studentProfile, draft) {
+  if (!Array.isArray(studentProfile.shiftTemplates)) {
+    studentProfile.shiftTemplates = [];
+  }
+
+  const label = String(draft.label || 'シフト').trim() || 'シフト';
+  const startTime = normalizeTimeString(draft.startTime) || '09:00';
+  const endTime = normalizeTimeString(draft.endTime) || '17:00';
+  const breakMinutes = Math.max(0, Math.round(Number(draft.breakMinutes) || 0));
+  const color = normalizeShiftColor(draft.color);
+
+  const existing = studentProfile.shiftTemplates.find((tpl) => (
+    tpl.label === label
+    && tpl.startTime === startTime
+    && tpl.endTime === endTime
+    && Number(tpl.breakMinutes) === breakMinutes
+  ));
+
+  if (existing) {
+    existing.color = color;
+    return existing;
+  }
+
+  const created = {
+    id: generateId(),
+    label,
+    startTime,
+    endTime,
+    breakMinutes,
+    color
+  };
+  studentProfile.shiftTemplates.push(created);
+  return created;
 }
 
 /** 社会人プロファイルを正規化します */

@@ -1,10 +1,10 @@
 {
   "id": "./",
-  "name": "Campus Wallet - 学生向け収支シミュレーター",
+  "name": "Campus Wallet - 収支・シフト管理",
   "short_name": "CampusWallet",
-  "description": "今日使えるお金と扶養の壁、自由な計算式を1画面で管理できる学生向けシンプル収支シミュレーター",
+  "description": "カレンダー型バイトシフト管理と今日使えるお金・扶養/控除シミュレーター",
   "lang": "ja",
-  "start_url": "./index.html",
+  "start_url": "./",
   "scope": "./",
   "display": "standalone",
   "orientation": "portrait-primary",
@@ -15,6 +15,12 @@
       "src": "./icon.svg",
       "sizes": "any",
       "type": "image/svg+xml",
+      "purpose": "any"
+    },
+    {
+      "src": "./icons/icon-180.png",
+      "sizes": "180x180",
+      "type": "image/png",
       "purpose": "any"
     },
     {

@@ -6,8 +6,8 @@
  * HTML / CSS / JS / 画像をブラウザのキャッシュに保存します。
  */
 
-/** アセット・キャッシュのバージョン（更新時は v11 → v12 のように上げる） */
-const ASSET_VERSION = 'v11';
+/** アセット・キャッシュのバージョン（更新時は v12 → v13 のように上げる） */
+const ASSET_VERSION = 'v12';
 const CACHE_NAME = `campus-wallet-${ASSET_VERSION}`;
 
 /** 初回インストール時にあらかじめ保存しておくアプリ一式のファイル一覧 */
@@ -20,16 +20,17 @@ const PRECACHE_ASSETS = [
   './icons/icon-192.png',
   './icons/icon-512.png',
   './icons/icon-512-maskable.png',
-  './css/styles.css?v=11',
-  './js/constants.js?v=11',
-  './js/storage.js?v=11',
-  './js/formulaParser.js?v=11',
-  './js/shiftCalculator.js?v=11',
-  './js/calculator.js?v=11',
-  './js/modals.js?v=11',
-  './js/pwa.js?v=11',
-  './js/ui.js?v=11',
-  './js/app.js?v=11'
+  './css/styles.css?v=12',
+  './js/constants.js?v=12',
+  './js/storage.js?v=12',
+  './js/formulaParser.js?v=12',
+  './js/shiftCalculator.js?v=12',
+  './js/calculator.js?v=12',
+  './js/modals.js?v=12',
+  './js/pwa.js?v=12',
+  './js/shiftUi.js?v=12',
+  './js/ui.js?v=12',
+  './js/app.js?v=12'
 ];
 
 /**

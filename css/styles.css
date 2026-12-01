@@ -45,7 +45,7 @@ body {
   background-color: var(--bg-page);
   color: var(--text-main);
   line-height: 1.5;
-  padding-bottom: 84px;
+  padding-bottom: calc(84px + env(safe-area-inset-bottom));
 }
 
 .num {
@@ -68,6 +68,7 @@ header {
   position: sticky;
   top: 0;
   z-index: 20;
+  padding-top: env(safe-area-inset-top);
 }
 
 .header-inner {
@@ -151,9 +152,9 @@ header {
 }
 
 /* ============================================================
-   4. PWA インストール案内（水色シンプルボタン / iOS バナー）
+   4. PWA インストール案内（水色シンプルボタン・設定内ボタン）
    ============================================================ */
-#android-install-btn,
+#btn-install-app,
 .btn-header-install {
   gap: 5px;
   background: #0EA5E9;
@@ -161,40 +162,24 @@ header {
   box-shadow: 0 1px 2px rgba(14, 165, 233, 0.28);
 }
 
-#android-install-btn:hover,
+#btn-install-app:hover,
 .btn-header-install:hover {
   background: #0284C7;
 }
 
-#android-install-btn:active,
+#btn-install-app:active,
 .btn-header-install:active {
   background: #0369A1;
 }
 
-#ios-install-banner {
-  background: var(--accent-light);
-  border-bottom: 1px solid var(--border);
-  padding: 10px 16px;
-  font-size: 12px;
-  color: var(--accent);
+.btn-install-outline {
+  border-color: #7DD3FC;
+  background: #F0F9FF;
+  color: #0369A1;
 }
 
-.ios-banner-inner {
-  max-width: 640px;
-  margin: 0 auto;
-  display: flex;
-  justify-content: space-between;
-  align-items: center;
-  gap: 12px;
-}
-
-.close-banner {
-  background: none;
-  border: none;
-  color: var(--accent);
-  font-size: 16px;
-  cursor: pointer;
-  padding: 0 4px;
+.btn-install-outline:hover {
+  background: #E0F2FE;
 }
 
 /* ============================================================
@@ -681,6 +666,388 @@ select:focus {
   align-items: center;
   font-size: 12px;
   color: var(--text-sub);
+}
+
+/* カレンダーナビ＆スタンプ入力バー */
+.cal-toolbar {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 8px;
+  margin-bottom: 10px;
+}
+
+.cal-month-title {
+  font-size: 15px;
+  font-weight: 800;
+  color: var(--text-main);
+}
+
+.cal-nav-right {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+
+.stamp-bar {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  margin-bottom: 6px;
+}
+
+.stamp-chip {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  padding: 5px 10px;
+  border-radius: 999px;
+  border: 1px solid var(--border);
+  background: var(--bg-card);
+  color: var(--text-main);
+  font-size: 12px;
+  font-weight: 600;
+  cursor: pointer;
+}
+
+.stamp-chip.active {
+  border-color: var(--accent);
+  background: var(--accent-light);
+  color: var(--accent);
+}
+
+.stamp-chip-erase.active {
+  border-color: var(--status-danger);
+  background: #FFF1F2;
+  color: var(--status-danger);
+}
+
+.stamp-hint {
+  font-size: 11px;
+  color: var(--text-sub);
+  margin-bottom: 10px;
+}
+
+/* 7列月間カレンダーグリッド */
+.cal-weekdays {
+  display: grid;
+  grid-template-columns: repeat(7, minmax(0, 1fr));
+  gap: 4px;
+  margin-bottom: 4px;
+  text-align: center;
+  font-size: 11px;
+  font-weight: 700;
+  color: var(--text-sub);
+}
+
+.cal-weekdays .is-sun {
+  color: var(--status-danger);
+}
+
+.cal-weekdays .is-sat {
+  color: #0369A1;
+}
+
+.cal-grid {
+  display: grid;
+  grid-template-columns: repeat(7, minmax(0, 1fr));
+  gap: 4px;
+}
+
+.cal-cell {
+  min-height: 62px;
+  padding: 4px 3px;
+  border: 1px solid var(--border);
+  border-radius: 7px;
+  background: var(--bg-card);
+  display: flex;
+  flex-direction: column;
+  align-items: stretch;
+  gap: 2px;
+  cursor: pointer;
+  text-align: left;
+  min-width: 0;
+  transition: border-color 0.12s ease, background-color 0.12s ease;
+}
+
+.cal-cell-empty {
+  border-color: transparent;
+  background: transparent;
+  cursor: default;
+}
+
+.cal-cell.has-shift {
+  background: var(--bg-page);
+}
+
+.cal-cell.is-selected {
+  border: 2px solid var(--accent);
+  background: var(--accent-light);
+}
+
+.cal-day-num {
+  font-size: 11px;
+  font-weight: 700;
+  line-height: 1.2;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 20px;
+  height: 20px;
+  border-radius: 50%;
+  color: var(--text-main);
+}
+
+.cal-cell.is-sun .cal-day-num {
+  color: var(--status-danger);
+}
+
+.cal-cell.is-sat .cal-day-num {
+  color: #0369A1;
+}
+
+.cal-cell.is-today .cal-day-num {
+  background: var(--accent);
+  color: #FFFFFF;
+}
+
+.cal-shift-stack {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  min-width: 0;
+}
+
+.cal-shift-pill {
+  display: block;
+  font-size: 10px;
+  font-weight: 700;
+  line-height: 1.25;
+  padding: 1px 4px;
+  border-radius: 4px;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.cal-shift-more {
+  font-size: 9px;
+  color: var(--text-sub);
+  text-align: center;
+}
+
+.cal-day-pay {
+  margin-top: auto;
+  font-size: 9px;
+  font-weight: 700;
+  color: var(--text-sub);
+  text-align: right;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+/* シフトカラーパレット（インラインstyleを使わずクラスで管理） */
+.shift-dot {
+  display: inline-block;
+  flex-shrink: 0;
+  width: 9px;
+  height: 9px;
+  border-radius: 50%;
+}
+
+.shift-color-navy {
+  background: #DBEAFE;
+  color: #1E3A8A;
+}
+
+.shift-dot.shift-color-navy {
+  background: #1E3A8A;
+}
+
+.shift-color-teal {
+  background: #CCFBF1;
+  color: #0F766E;
+}
+
+.shift-dot.shift-color-teal {
+  background: #0F766E;
+}
+
+.shift-color-sky {
+  background: #E0F2FE;
+  color: #0369A1;
+}
+
+.shift-dot.shift-color-sky {
+  background: #0EA5E9;
+}
+
+.shift-color-amber {
+  background: #FEF3C7;
+  color: #B45309;
+}
+
+.shift-dot.shift-color-amber {
+  background: #D97706;
+}
+
+.shift-color-rose {
+  background: #FFE4E6;
+  color: #BE123C;
+}
+
+.shift-dot.shift-color-rose {
+  background: #E11D48;
+}
+
+/* 選択日パネル＆保存済みシフトリスト */
+.day-editor-box {
+  margin-top: 12px;
+  border: 1px solid var(--border);
+  border-radius: 9px;
+  padding: 12px;
+  background: var(--bg-page);
+}
+
+.day-editor-header {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 8px;
+  margin-bottom: 8px;
+}
+
+.day-editor-title {
+  font-size: 13px;
+  font-weight: 700;
+  color: var(--text-main);
+}
+
+.day-shift-list {
+  background: var(--bg-card);
+  border: 1px solid var(--border);
+  border-radius: 8px;
+  padding: 6px 10px;
+}
+
+.shift-item-title {
+  font-size: 13px;
+  font-weight: 600;
+  color: var(--text-main);
+}
+
+.template-picker-wrap {
+  margin-top: 12px;
+}
+
+.template-picker-title {
+  font-size: 11px;
+  font-weight: 700;
+  color: var(--text-sub);
+  margin-bottom: 6px;
+}
+
+.template-list {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+
+.template-item {
+  display: flex;
+  align-items: stretch;
+  border: 1px solid var(--border);
+  border-radius: 8px;
+  background: var(--bg-card);
+  overflow: hidden;
+}
+
+.template-item.is-applied {
+  border-color: var(--accent);
+  background: var(--accent-light);
+}
+
+.template-apply-btn {
+  flex: 1;
+  min-width: 0;
+  display: flex;
+  align-items: center;
+  gap: 9px;
+  padding: 8px 10px;
+  background: none;
+  border: none;
+  text-align: left;
+  cursor: pointer;
+}
+
+.template-info {
+  flex: 1;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+
+.template-title-row {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 6px;
+}
+
+.template-name {
+  font-size: 13px;
+  font-weight: 700;
+  color: var(--text-main);
+}
+
+.template-state-badge {
+  font-size: 10px;
+  font-weight: 700;
+  color: var(--accent);
+  white-space: nowrap;
+}
+
+.template-meta {
+  font-size: 11px;
+  color: var(--text-sub);
+}
+
+.template-delete-btn {
+  width: 34px;
+  border: none;
+  border-left: 1px solid var(--border);
+  background: transparent;
+  color: var(--text-sub);
+  font-size: 15px;
+  cursor: pointer;
+}
+
+.template-delete-btn:hover {
+  color: var(--status-danger);
+  background: #FFF1F2;
+}
+
+.new-shift-toggle-row {
+  margin-top: 10px;
+}
+
+.shift-save-check {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  font-size: 12px;
+  font-weight: 500;
+  color: var(--text-main);
+  margin: 4px 0 0;
+  cursor: pointer;
+}
+
+.shift-save-check input[type="checkbox"] {
+  width: 15px;
+  height: 15px;
+  accent-color: var(--accent);
 }
 
 .backup-row {
@@ -1176,4 +1543,44 @@ body.modal-open {
 .guide-dismiss-btn:hover {
   color: var(--text-main);
   border-color: #CBD5E1;
+}
+
+/* インストール案内モーダル */
+.install-alert {
+  font-size: 12px;
+  line-height: 1.5;
+  padding: 10px 12px;
+  border-radius: 8px;
+  border: 1px solid #FDE68A;
+  background: #FFFBEB;
+  color: #92400E;
+  margin-bottom: 12px;
+}
+
+.install-tabs {
+  display: grid;
+  grid-template-columns: repeat(2, 1fr);
+  gap: 6px;
+  background: var(--bg-page);
+  border: 1px solid var(--border);
+  border-radius: 8px;
+  padding: 4px;
+  margin-bottom: 14px;
+}
+
+.install-tab-btn {
+  border: none;
+  border-radius: 6px;
+  padding: 7px 10px;
+  font-size: 12px;
+  font-weight: 700;
+  color: var(--text-sub);
+  background: transparent;
+  cursor: pointer;
+}
+
+.install-tab-btn.active {
+  background: var(--bg-card);
+  color: #0284C7;
+  box-shadow: 0 1px 2px rgba(15, 23, 42, 0.06);
 }

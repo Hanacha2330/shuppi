@@ -14,43 +14,70 @@ import {
   DEFAULT_WORKER_DEDUCTION_RATE,
   MAX_DAYS_IN_MONTH,
   MAX_HISTORY_ITEMS,
+  getCurrentYearMonth,
   createDefaultProfile,
   createEmptyProfile,
   getFormulaPresetsForMode,
   getRemainingDaysForCycle
-} from './constants.js?v=11';
+} from './constants.js?v=12';
 import {
   generateId,
   getActiveProfile,
   loadAppData,
   saveAppData,
+  upsertShiftTemplate,
   isGuideDismissed,
   setGuideDismissed,
   serializeBackupData,
   parseBackupJson
-} from './storage.js?v=11';
-import { calcMetrics } from './calculator.js?v=11';
-import { normalizeTimeUnit, parseTimeToMinutes } from './shiftCalculator.js?v=11';
-import { setupPWA } from './pwa.js?v=11';
+} from './storage.js?v=12';
+import { calcMetrics } from './calculator.js?v=12';
+import {
+  normalizeTimeUnit,
+  normalizeShiftColor,
+  parseTimeToMinutes,
+  shiftYearMonth,
+  isValidDateString,
+  getDefaultSelectedDateForMonth,
+  matchesShiftTemplate
+} from './shiftCalculator.js?v=12';
+import { setupPWA } from './pwa.js?v=12';
 import {
   isSettingsOpen,
   isGuideOpen,
+  isInstallModalOpen,
   setSettingsVisible,
-  setGuideVisible
-} from './modals.js?v=11';
+  setGuideVisible,
+  setInstallModalVisible
+} from './modals.js?v=12';
 import {
   renderApp,
   switchTab,
   insertVariableAtCursor,
   showBackupFeedback
-} from './ui.js?v=11';
+} from './ui.js?v=12';
 
 /** アプリ全体で共有する現在のデータ状態 */
 let appData = loadAppData();
 
+/** カレンダーUIの一時操作状態（選択日・スタンプ種別・新規作成フォーム開閉） */
+const shiftUiState = {
+  selectedDate: getDefaultSelectedDateForMonth(appData.profiles.student.shiftMonth),
+  activeStamp: 'select',
+  isNewShiftFormOpen: false
+};
+
+function ensureValidSelectedDate() {
+  const month = appData.profiles.student.shiftMonth;
+  if (!shiftUiState.selectedDate || !shiftUiState.selectedDate.startsWith(`${month}-`)) {
+    shiftUiState.selectedDate = getDefaultSelectedDateForMonth(month);
+  }
+}
+
 function commit(options = {}) {
+  ensureValidSelectedDate();
   saveAppData(appData);
-  renderApp(appData, options);
+  renderApp(appData, { ...options, shiftUiState });
 }
 
 function readNumberInput(id, { min = 0, max = Infinity, fallback = 0 } = {}) {
@@ -199,9 +226,8 @@ function bindSettingsAndGuideActions() {
 
   // ヘッダー「設定」ボタン
   document.getElementById('btn-open-settings')?.addEventListener('click', () => {
-    if (isGuideOpen()) {
-      setGuideVisible(false, appData.mode);
-    }
+    if (isGuideOpen()) setGuideVisible(false, appData.mode);
+    if (isInstallModalOpen()) setInstallModalVisible(false);
     setSettingsVisible(true, appData.mode);
   });
 
@@ -243,9 +269,8 @@ function bindSettingsAndGuideActions() {
 
   // ヘッダー「使い方」ボタン：現在モードの説明ページを開閉する
   document.getElementById('btn-toggle-guide')?.addEventListener('click', () => {
-    if (isSettingsOpen()) {
-      closeSettings();
-    }
+    if (isSettingsOpen()) closeSettings();
+    if (isInstallModalOpen()) setInstallModalVisible(false);
     setGuideVisible(!isGuideOpen(), appData.mode);
   });
 
@@ -268,7 +293,9 @@ function bindSettingsAndGuideActions() {
   // Escape キーで開いているモーダルを閉じる
   document.addEventListener('keydown', (event) => {
     if (event.key !== 'Escape') return;
-    if (isGuideOpen()) {
+    if (isInstallModalOpen()) {
+      setInstallModalVisible(false);
+    } else if (isGuideOpen()) {
       setGuideVisible(false, appData.mode);
     } else if (isSettingsOpen()) {
       closeSettings();
@@ -332,52 +359,190 @@ function bindIncomeInputs() {
 }
 
 /**
- * 学生モードのシフト追加・ON/OFF・削除、およびまかない・交通費などの差し引き操作を登録します。
+ * 指定日（YYYY-MM-DD）に対して保存済みシフト内容をワンタップでON/OFF切り替えします。
+ */
+function toggleTemplateOnDate(dateStr, tpl) {
+  const stu = appData.profiles.student;
+  const alreadyExists = stu.calendarShifts.some((s) => s.date === dateStr && matchesShiftTemplate(s, tpl));
+
+  if (alreadyExists) {
+    stu.calendarShifts = stu.calendarShifts.filter((s) => !(s.date === dateStr && matchesShiftTemplate(s, tpl)));
+  } else {
+    stu.calendarShifts.push({
+      id: generateId(),
+      date: dateStr,
+      templateId: tpl.id,
+      label: tpl.label,
+      startTime: tpl.startTime,
+      endTime: tpl.endTime,
+      breakMinutes: tpl.breakMinutes,
+      color: tpl.color
+    });
+    stu.calendarShifts.sort((a, b) => a.date.localeCompare(b.date) || (a.id - b.id));
+  }
+  commit();
+}
+
+function readShiftDraftFromForm() {
+  const labelEl = document.getElementById('shift-label');
+  const colorEl = document.getElementById('shift-color');
+  const startEl = document.getElementById('shift-start');
+  const endEl = document.getElementById('shift-end');
+  if (!startEl || !endEl) return null;
+
+  const startTime = startEl.value.trim();
+  const endTime = endEl.value.trim();
+  const startMin = parseTimeToMinutes(startTime);
+  const endMin = parseTimeToMinutes(endTime);
+  if (startMin === null || endMin === null || startMin === endMin) return null;
+
+  return {
+    label: labelEl?.value.trim() || 'シフト',
+    color: normalizeShiftColor(colorEl?.value),
+    startTime,
+    endTime,
+    breakMinutes: Math.round(readNumberInput('shift-break', { min: 0, max: 720, fallback: 0 }))
+  };
+}
+
+function resetNewShiftForm() {
+  const labelEl = document.getElementById('shift-label');
+  const breakEl = document.getElementById('shift-break');
+  if (labelEl) labelEl.value = '';
+  if (breakEl) breakEl.value = '0';
+  shiftUiState.isNewShiftFormOpen = false;
+}
+
+/**
+ * 学生モードのカレンダー月移動・スタンプ入力・保存済みシフト選択・新規作成・差し引き操作を登録します。
  */
 function bindStudentShiftActions() {
-  // シフト追加フォーム
+  const stuProfile = () => appData.profiles.student;
+  const moveMonth = (nextYm) => {
+    stuProfile().shiftMonth = nextYm;
+    shiftUiState.selectedDate = getDefaultSelectedDateForMonth(nextYm);
+    commit();
+  };
+
+  // カレンダー月移動（前月 / 今月 / 翌月）
+  document.getElementById('btn-cal-prev')?.addEventListener('click', () => {
+    moveMonth(shiftYearMonth(stuProfile().shiftMonth, -1));
+  });
+  document.getElementById('btn-cal-next')?.addEventListener('click', () => {
+    moveMonth(shiftYearMonth(stuProfile().shiftMonth, 1));
+  });
+  document.getElementById('btn-cal-today')?.addEventListener('click', () => {
+    moveMonth(getCurrentYearMonth());
+  });
+
+  // スタンプ連続入力モードの切り替え
+  document.getElementById('shift-stamp-bar')?.addEventListener('click', (event) => {
+    const chip = event.target.closest('[data-stamp]');
+    if (!chip) return;
+    shiftUiState.activeStamp = chip.dataset.stamp;
+    renderApp(appData, { shiftUiState });
+  });
+
+  // カレンダーの日付セルタップ（選択・スタンプON/OFF・消去）
+  document.getElementById('shift-calendar-grid')?.addEventListener('click', (event) => {
+    const cell = event.target.closest('.cal-cell[data-date]');
+    if (!cell) return;
+    const dateStr = cell.dataset.date;
+    if (!isValidDateString(dateStr)) return;
+
+    const stu = stuProfile();
+    shiftUiState.selectedDate = dateStr;
+    const stamp = shiftUiState.activeStamp;
+
+    if (stamp === 'erase') {
+      stu.calendarShifts = stu.calendarShifts.filter((s) => s.date !== dateStr);
+      commit();
+      return;
+    }
+
+    if (stamp.startsWith('tpl:')) {
+      const tplId = Number(stamp.slice(4));
+      const tpl = stu.shiftTemplates.find((t) => t.id === tplId);
+      if (tpl) {
+        toggleTemplateOnDate(dateStr, tpl);
+        return;
+      }
+      shiftUiState.activeStamp = 'select';
+    }
+
+    renderApp(appData, { shiftUiState });
+  });
+
+  // 選択日のシフト削除
+  bindListDelete('selected-day-list', 'delete-cal-shift', (id) => {
+    const stu = stuProfile();
+    stu.calendarShifts = stu.calendarShifts.filter((entry) => entry.id !== id);
+  });
+
+  // 保存済みシフト内容からのワンタップ反映・テンプレート削除
+  document.getElementById('saved-shift-templates')?.addEventListener('click', (event) => {
+    const applyBtn = event.target.closest('[data-action="apply-template"]');
+    if (applyBtn) {
+      const tplId = Number(applyBtn.dataset.templateId);
+      const tpl = stuProfile().shiftTemplates.find((t) => t.id === tplId);
+      if (!tpl) return;
+      ensureValidSelectedDate();
+      toggleTemplateOnDate(shiftUiState.selectedDate, tpl);
+      return;
+    }
+
+    const delBtn = event.target.closest('[data-action="delete-template"]');
+    if (delBtn) {
+      const id = Number(delBtn.dataset.id);
+      const stu = stuProfile();
+      stu.shiftTemplates = stu.shiftTemplates.filter((t) => t.id !== id);
+      if (shiftUiState.activeStamp === `tpl:${id}`) {
+        shiftUiState.activeStamp = 'select';
+      }
+      commit();
+    }
+  });
+
+  // 新規シフト入力フォームの開閉
+  document.getElementById('btn-toggle-shift-form')?.addEventListener('click', () => {
+    shiftUiState.isNewShiftFormOpen = !shiftUiState.isNewShiftFormOpen;
+    renderApp(appData, { shiftUiState });
+  });
+
+  // 新規シフトを「選択した日に追加」（保存チェックがONなら次回以降選べるようテンプレートも保存）
   document.getElementById('shift-form')?.addEventListener('submit', (event) => {
     event.preventDefault();
-    const labelEl = document.getElementById('shift-label');
-    const startEl = document.getElementById('shift-start');
-    const endEl = document.getElementById('shift-end');
-    const breakEl = document.getElementById('shift-break');
-    const daysEl = document.getElementById('shift-days');
-    if (!startEl || !endEl) return;
+    const draft = readShiftDraftFromForm();
+    if (!draft) return;
 
-    const startTime = startEl.value.trim();
-    const endTime = endEl.value.trim();
-    const startMin = parseTimeToMinutes(startTime);
-    const endMin = parseTimeToMinutes(endTime);
-    if (startMin === null || endMin === null || startMin === endMin) return;
+    const stu = stuProfile();
+    ensureValidSelectedDate();
+    const shouldSaveTemplate = Boolean(document.getElementById('shift-save-template')?.checked);
+    const savedTpl = shouldSaveTemplate ? upsertShiftTemplate(stu, draft) : null;
 
-    const label = labelEl?.value.trim() || 'シフト';
-    const breakMinutes = Math.round(readNumberInput('shift-break', { min: 0, max: 720, fallback: 0 }));
-    const days = Math.round(readNumberInput('shift-days', { min: 1, max: MAX_DAYS_IN_MONTH, fallback: 1 }));
-
-    appData.profiles.student.shifts.push({
+    stu.calendarShifts.push({
       id: generateId(),
-      label,
-      startTime,
-      endTime,
-      breakMinutes,
-      days,
-      active: true
+      date: shiftUiState.selectedDate,
+      templateId: savedTpl ? savedTpl.id : null,
+      ...draft
     });
+    stu.calendarShifts.sort((a, b) => a.date.localeCompare(b.date) || (a.id - b.id));
 
-    if (labelEl) labelEl.value = '';
-    if (breakEl) breakEl.value = '0';
-    if (daysEl) daysEl.value = '1';
+    resetNewShiftForm();
     commit();
   });
 
-  bindListToggle('shift-list', 'toggle-shift', () => appData.profiles.student.shifts);
-  bindListDelete('shift-list', 'delete-shift', (id) => {
-    const stu = appData.profiles.student;
-    stu.shifts = stu.shifts.filter((entry) => entry.id !== id);
+  // 日付には入れず「シフト内容だけ保存」
+  document.getElementById('btn-save-template-only')?.addEventListener('click', () => {
+    const draft = readShiftDraftFromForm();
+    if (!draft) return;
+
+    upsertShiftTemplate(stuProfile(), draft);
+    resetNewShiftForm();
+    commit();
   });
 
-  // まかない・交通費などの差し引き追加フォーム
+  // まかない・交通費などの差し引き追加・ON/OFF・削除
   document.getElementById('shift-deduction-form')?.addEventListener('submit', (event) => {
     event.preventDefault();
     const nameEl = document.getElementById('deduct-name');
@@ -393,7 +558,7 @@ function bindStudentShiftActions() {
       ? SHIFT_DEDUCTION_TYPES.PER_SHIFT
       : SHIFT_DEDUCTION_TYPES.MONTHLY;
 
-    appData.profiles.student.shiftDeductions.push({
+    stuProfile().shiftDeductions.push({
       id: generateId(),
       name,
       type,
@@ -406,9 +571,9 @@ function bindStudentShiftActions() {
     commit();
   });
 
-  bindListToggle('shift-deduction-list', 'toggle-deduction', () => appData.profiles.student.shiftDeductions);
+  bindListToggle('shift-deduction-list', 'toggle-deduction', () => stuProfile().shiftDeductions);
   bindListDelete('shift-deduction-list', 'delete-deduction', (id) => {
-    const stu = appData.profiles.student;
+    const stu = stuProfile();
     stu.shiftDeductions = stu.shiftDeductions.filter((entry) => entry.id !== id);
   });
 }
@@ -577,6 +742,7 @@ function bindBackupAndResetActions() {
     try {
       const text = await file.text();
       appData = parseBackupJson(text);
+      shiftUiState.activeStamp = 'select';
       commit({ forceSyncInputs: true });
       showBackupFeedback('バックアップからデータを復元しました。');
     } catch (err) {
@@ -588,6 +754,7 @@ function bindBackupAndResetActions() {
     const modeName = appData.mode === APP_MODES.WORKER ? '社会人モード' : '学生モード';
     if (!window.confirm(`${modeName}のデータだけを初期サンプルに戻しますか？`)) return;
     appData.profiles[appData.mode] = createDefaultProfile(appData.mode);
+    shiftUiState.activeStamp = 'select';
     commit({ forceSyncInputs: true });
     showBackupFeedback('');
   });
@@ -596,6 +763,7 @@ function bindBackupAndResetActions() {
     const modeName = appData.mode === APP_MODES.WORKER ? '社会人モード' : '学生モード';
     if (!window.confirm(`${modeName}のデータだけをゼロにリセットしますか？`)) return;
     appData.profiles[appData.mode] = createEmptyProfile(appData.mode);
+    shiftUiState.activeStamp = 'select';
     commit({ forceSyncInputs: true });
     showBackupFeedback('');
   });
@@ -613,7 +781,8 @@ function init() {
   bindFormulaActions();
   bindBackupAndResetActions();
 
-  renderApp(appData, { forceSyncInputs: true });
+  ensureValidSelectedDate();
+  renderApp(appData, { forceSyncInputs: true, shiftUiState });
 
   // 現在のモードの説明ページが非表示でなければ初回案内を表示する
   if (!isGuideDismissed(appData.mode)) {

@@ -9,12 +9,11 @@
 import {
   APP_MODES,
   FORMULA_VAR,
-  SHIFT_DEDUCTION_TYPES,
   getCategoriesForMode,
   getFormulaChipsForMode
-} from './constants.js?v=11';
-import { getActiveProfile } from './storage.js?v=11';
-import { formatDurationMinutes } from './shiftCalculator.js?v=11';
+} from './constants.js?v=12';
+import { getActiveProfile } from './storage.js?v=12';
+import { renderStudentShiftSection } from './shiftUi.js?v=12';
 import {
   calcMetrics,
   calcWallMetrics,
@@ -25,7 +24,7 @@ import {
   evaluateCustomFormula,
   formatYen,
   formatFormulaValue
-} from './calculator.js?v=11';
+} from './calculator.js?v=12';
 
 const BUDGET_STATUS_TEXT = {
   danger: '予算オーバーしています（目標貯金や出費を調整してください）',
@@ -224,94 +223,9 @@ function renderDashboard(appData, metrics, forceSyncInputs) {
   }
 }
 
-/** ②-A-1 学生モードの登録シフト一覧を描画します */
-function renderStudentShifts(studentShift) {
-  setText('shift-total-badge', `${studentShift.activeShiftDays}日 / ${studentShift.totalHours}時間`);
-
-  const listEl = byId('shift-list');
-  if (!listEl) return;
-
-  if (studentShift.shiftDetails.length === 0) {
-    listEl.innerHTML = '<div class="empty-state">シフトはまだ登録されていません</div>';
-    return;
-  }
-
-  listEl.innerHTML = studentShift.shiftDetails.map((item) => {
-    const breakNote = item.breakMinutes > 0 ? ` ・休憩${item.breakMinutes}分` : '';
-    const unitNote = item.cutMinutesPerDay > 0
-      ? ` ・${studentShift.timeUnit}分刻み→${formatDurationMinutes(item.payableMinutesPerDay)}（端数切捨${item.cutMinutesPerDay}分）`
-      : ` ・実働${formatDurationMinutes(item.payableMinutesPerDay)}`;
-
-    return `
-      <div class="list-item">
-        <label class="list-left list-label">
-          <input type="checkbox" data-action="toggle-shift" data-id="${item.id}" ${item.active ? 'checked' : ''}>
-          <div>
-            <div class="${item.active ? '' : 'item-inactive'}">
-              <span>${escapeHtml(item.label)}</span>
-              <span class="tag num">×${item.days}日</span>
-            </div>
-            <div class="shift-item-meta num">
-              ${escapeHtml(item.startTime)}〜${escapeHtml(item.endTime)}${breakNote}${unitNote}
-            </div>
-          </div>
-        </label>
-        <div class="list-left">
-          <div class="amount-stack">
-            <span class="num item-amount">${formatYen(item.totalPay)}</span>
-            <span class="num item-annual">1日 ${formatYen(item.payPerDay)}</span>
-          </div>
-          <button type="button" class="btn-danger-text" data-action="delete-shift" data-id="${item.id}">削除</button>
-        </div>
-      </div>
-    `;
-  }).join('');
-}
-
-function formatDeductionAmount(amount) {
-  return amount > 0 ? `-${formatYen(amount)}` : '¥0';
-}
-
-/** ②-A-2 学生モードのまかない・交通費などの差し引き一覧を描画します */
-function renderStudentDeductions(studentShift) {
-  setText('shift-deduction-badge', formatDeductionAmount(studentShift.deductionTotal));
-
-  const listEl = byId('shift-deduction-list');
-  if (!listEl) return;
-
-  if (studentShift.deductionDetails.length === 0) {
-    listEl.innerHTML = '<div class="empty-state">差し引き項目はありません（まかない・交通費を追加できます）</div>';
-    return;
-  }
-
-  listEl.innerHTML = studentShift.deductionDetails.map((item) => {
-    const typeTag = item.type === SHIFT_DEDUCTION_TYPES.PER_SHIFT
-      ? `1出勤 ${formatYen(item.amount)} × ${item.appliedDays}日`
-      : '月額固定';
-    const amountText = formatDeductionAmount(item.monthlyAmount);
-
-    return `
-      <div class="list-item">
-        <label class="list-left list-label">
-          <input type="checkbox" data-action="toggle-deduction" data-id="${item.id}" ${item.active ? 'checked' : ''}>
-          <div>
-            <div class="${item.active ? '' : 'item-inactive'}">${escapeHtml(item.name)}</div>
-            <div class="shift-item-meta num">${escapeHtml(typeTag)}</div>
-          </div>
-        </label>
-        <div class="list-left">
-          <span class="num item-amount text-danger">${amountText}</span>
-          <button type="button" class="btn-danger-text" data-action="delete-deduction" data-id="${item.id}">削除</button>
-        </div>
-      </div>
-    `;
-  }).join('');
-}
-
-/** ②-A 学生モードのバイトシフト・収入＆扶養の壁を描画します */
-function renderStudentIncome(studentProfile, metrics, forceSyncInputs) {
+/** ②-A 学生モードのカレンダー型バイトシフト・収入＆扶養の壁を描画します */
+function renderStudentIncome(studentProfile, metrics, shiftUiState, forceSyncInputs) {
   const inc = studentProfile.income;
-  const shiftSummary = metrics.studentShift;
 
   syncInputValue(byId('inc-wage'), inc.wage, forceSyncInputs);
   syncInputValue(byId('inc-time-unit'), inc.timeUnit, forceSyncInputs);
@@ -320,13 +234,7 @@ function renderStudentIncome(studentProfile, metrics, forceSyncInputs) {
   syncInputValue(byId('wall-limit'), inc.wallLimit, forceSyncInputs);
   syncInputValue(byId('ytd-income'), inc.ytdIncome, forceSyncInputs);
 
-  renderStudentShifts(shiftSummary);
-  renderStudentDeductions(shiftSummary);
-
-  setText('shift-gross-total', formatYen(shiftSummary.grossPay));
-  setText('shift-deduction-total', formatDeductionAmount(shiftSummary.deductionTotal));
-  setText('shift-unit-note', `実働 ${shiftSummary.totalHours}時間 / ${shiftSummary.timeUnit}分刻みで計算`);
-  setText('parttime-monthly-total', formatYen(metrics.partTimeMonthly));
+  renderStudentShiftSection(metrics, shiftUiState);
   setText('student-total-income', formatYen(metrics.totalIncome));
 
   const wall = calcWallMetrics(studentProfile, metrics.partTimeGrossMonthly);
@@ -581,7 +489,7 @@ function renderFormulas(appData, metrics) {
  * アプリ全体の表示を現在のアクティブモードとデータで再描画します。
  */
 export function renderApp(appData, options = {}) {
-  const { forceSyncInputs = false } = options;
+  const { forceSyncInputs = false, shiftUiState = {} } = options;
   renderModeState(appData);
 
   const metrics = calcMetrics(appData);
@@ -590,7 +498,7 @@ export function renderApp(appData, options = {}) {
   if (appData.mode === APP_MODES.WORKER) {
     renderWorkerIncome(appData.profiles.worker, metrics, forceSyncInputs);
   } else {
-    renderStudentIncome(appData.profiles.student, metrics, forceSyncInputs);
+    renderStudentIncome(appData.profiles.student, metrics, shiftUiState, forceSyncInputs);
   }
 
   renderExpenses(appData, metrics);

@@ -1,13 +1,13 @@
 /**
  * ============================================================
- * modals.js ― 設定モーダル・モード別説明ページの制御モジュール
+ * modals.js ― 設定・使い方・PWAインストール案内モーダル制御モジュール
  * ============================================================
- * ヘッダーの「設定」ボタンで開くモード切替モーダルと、
- * 学生モード／社会人モードそれぞれ専用の内容に切り替わるガイドモーダルを管理します。
+ * 設定モーダル（モード切替）・モード別の使い方ガイド・
+ * スマホ向けインストール案内モーダルの開閉と背面スクロールロックを一元管理します。
  */
 
-import { APP_MODES, MODE_GUIDE_CONTENT } from './constants.js?v=11';
-import { isGuideDismissed } from './storage.js?v=11';
+import { APP_MODES, MODE_GUIDE_CONTENT } from './constants.js?v=12';
+import { isGuideDismissed } from './storage.js?v=12';
 
 function byId(id) {
   return document.getElementById(id);
@@ -25,12 +25,44 @@ export function isGuideOpen() {
   return Boolean(el && !el.hidden);
 }
 
+/** PWAインストール案内モーダルが開いているかを返します */
+export function isInstallModalOpen() {
+  const el = byId('install-modal');
+  return Boolean(el && !el.hidden);
+}
+
 /**
- * どちらかのモーダルが開いているあいだは背面ページのスクロールを止めます。
- * 設定モーダルからガイドモーダルへ連続で切り替えてもロックが途切れないように一元管理します。
+ * いずれかのモーダルが開いているあいだは背面ページのスクロールを止めます。
+ * モーダル間の連続切り替えでもロックが途切れないように一元管理します。
  */
 export function syncModalScrollLock() {
-  document.body.classList.toggle('modal-open', isSettingsOpen() || isGuideOpen());
+  document.body.classList.toggle(
+    'modal-open',
+    isSettingsOpen() || isGuideOpen() || isInstallModalOpen()
+  );
+}
+
+/**
+ * モーダルの表示状態とトリガーボタンの aria-expanded、初期フォーカスを共通更新します。
+ */
+function toggleOverlayModal(modalId, visible, { triggerId = null, focusId = null, focusSelector = null } = {}) {
+  const isVisible = Boolean(visible);
+  const modalEl = byId(modalId);
+  const triggerEl = triggerId ? byId(triggerId) : null;
+
+  if (modalEl) {
+    modalEl.hidden = !isVisible;
+  }
+  if (triggerEl) {
+    triggerEl.setAttribute('aria-expanded', String(isVisible));
+  }
+  syncModalScrollLock();
+
+  if (isVisible && modalEl) {
+    const targetFocus = (focusId ? byId(focusId) : null)
+      || (focusSelector ? modalEl.querySelector(focusSelector) : null);
+    targetFocus?.focus({ preventScroll: true });
+  }
 }
 
 /**
@@ -60,7 +92,6 @@ export function renderSettingsState(mode) {
 
 /**
  * モード別の説明ページ（タイトル・バッジ・リード文・3ステップ）を描画します。
- * innerHTML を使わず DOM ノードで構築するため安全で高速です。
  *
  * @param {string} mode
  */
@@ -103,55 +134,77 @@ export function renderGuideContent(mode) {
 }
 
 /**
+ * PWAインストール案内モーダル内の iPhone / Android タブとアプリ内ブラウザ注意表示を切り替えます。
+ *
+ * @param {'ios'|'android'} platform
+ * @param {boolean} [isInAppBrowser]
+ */
+export function renderInstallModalPlatform(platform, isInAppBrowser = false) {
+  const safePlatform = platform === 'android' ? 'android' : 'ios';
+  const iosTab = byId('install-tab-ios');
+  const androidTab = byId('install-tab-android');
+  const iosPanel = byId('install-panel-ios');
+  const androidPanel = byId('install-panel-android');
+  const inAppAlert = byId('install-inapp-alert');
+
+  if (iosTab) {
+    iosTab.classList.toggle('active', safePlatform === 'ios');
+    iosTab.setAttribute('aria-selected', String(safePlatform === 'ios'));
+  }
+  if (androidTab) {
+    androidTab.classList.toggle('active', safePlatform === 'android');
+    androidTab.setAttribute('aria-selected', String(safePlatform === 'android'));
+  }
+  if (iosPanel) iosPanel.hidden = safePlatform !== 'ios';
+  if (androidPanel) androidPanel.hidden = safePlatform !== 'android';
+  if (inAppAlert) inAppAlert.hidden = !isInAppBrowser;
+}
+
+/**
  * 設定モーダルの表示／非表示を切り替えます。
  *
  * @param {boolean} visible
- * @param {string} mode
+ * @param {string} [mode]
  */
-export function setSettingsVisible(visible, mode) {
-  const isVisible = Boolean(visible);
-  const modalEl = byId('settings-modal');
-  const openBtn = byId('btn-open-settings');
-
-  if (isVisible) {
+export function setSettingsVisible(visible, mode = APP_MODES.STUDENT) {
+  if (visible) {
     renderSettingsState(mode);
   }
-  if (modalEl) {
-    modalEl.hidden = !isVisible;
-  }
-  if (openBtn) {
-    openBtn.setAttribute('aria-expanded', String(isVisible));
-  }
-  syncModalScrollLock();
-
-  if (isVisible && modalEl) {
-    modalEl.querySelector('.mode-card.active')?.focus({ preventScroll: true });
-  }
+  toggleOverlayModal('settings-modal', visible, {
+    triggerId: 'btn-open-settings',
+    focusSelector: '.mode-card.active'
+  });
 }
 
 /**
  * モード別の説明モーダルの表示／非表示を切り替えます。
  *
  * @param {boolean} visible
- * @param {string} mode
+ * @param {string} [mode]
  */
-export function setGuideVisible(visible, mode) {
-  const isVisible = Boolean(visible);
-  const guideEl = byId('usage-guide');
-  const toggleBtn = byId('btn-toggle-guide');
-
-  if (isVisible) {
+export function setGuideVisible(visible, mode = APP_MODES.STUDENT) {
+  if (visible) {
     renderGuideContent(mode);
   }
-  if (guideEl) {
-    guideEl.hidden = !isVisible;
-  }
-  if (toggleBtn) {
-    toggleBtn.setAttribute('aria-expanded', String(isVisible));
-  }
-  syncModalScrollLock();
+  toggleOverlayModal('usage-guide', visible, {
+    triggerId: 'btn-toggle-guide',
+    focusId: 'btn-confirm-guide'
+  });
+}
 
-  if (isVisible) {
-    byId('btn-confirm-guide')?.focus({ preventScroll: true });
+/**
+ * スマホ向け「ホーム画面にインストール」案内モーダルの表示／非表示を切り替えます。
+ *
+ * @param {boolean} visible
+ * @param {'ios'|'android'} [platform]
+ * @param {boolean} [isInAppBrowser]
+ */
+export function setInstallModalVisible(visible, platform = 'ios', isInAppBrowser = false) {
+  if (visible) {
+    renderInstallModalPlatform(platform, isInAppBrowser);
   }
+  toggleOverlayModal('install-modal', visible, {
+    triggerId: 'btn-install-app',
+    focusId: 'btn-done-install'
+  });
 }

@@ -18,13 +18,13 @@
   <!-- iOS Safari は SVG 非対応かつ透過背景だと黒枠が出るため、不透明背景の180px PNGを指定 -->
   <link rel="apple-touch-icon" sizes="180x180" href="./icons/icon-180.png">
 
-  <link rel="stylesheet" href="./css/styles.css?v=11">
+  <link rel="stylesheet" href="./css/styles.css?v=12">
   <!-- type="module" により HTML の解析後に遅延実行され、import/export で分割管理できる -->
-  <script type="module" src="./js/app.js?v=11"></script>
+  <script type="module" src="./js/app.js?v=12"></script>
 </head>
 <body data-mode="student">
 
-  <!-- 上部固定ヘッダー：タイトル・現在モード表示・使い方・設定・インストールボタン -->
+  <!-- 上部固定ヘッダー：タイトル・現在モード表示・使い方・設定・スマホ向けインストールボタン -->
   <header>
     <div class="header-inner">
       <div class="app-title">
@@ -34,8 +34,8 @@
       <div class="header-actions">
         <button type="button" id="btn-toggle-guide" class="btn-header btn-header-sub" aria-expanded="false" aria-controls="usage-guide">使い方</button>
         <button type="button" id="btn-open-settings" class="btn-header btn-header-primary" aria-expanded="false" aria-controls="settings-modal">設定</button>
-        <!-- Android Chrome 等でインストール可能になったときだけ JS で hidden を解除して表示 -->
-        <button type="button" id="android-install-btn" class="btn-header btn-header-install" hidden>
+        <!-- スマホブラウザ閲覧時は常に表示し、スタンドアロン（アプリ起動中）のみ hidden になる -->
+        <button type="button" id="btn-install-app" class="btn-header btn-header-install" aria-expanded="false" aria-controls="install-modal" hidden>
           <svg viewBox="0 0 24 24" width="13" height="13" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
             <path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"></path>
             <polyline points="7 10 12 15 17 10"></polyline>
@@ -43,13 +43,6 @@
           </svg>
           <span>インストール</span>
         </button>
-      </div>
-    </div>
-    <!-- iOS Safari で通常ブラウザ表示のときだけ JS で hidden を解除して表示 -->
-    <div id="ios-install-banner" hidden>
-      <div class="ios-banner-inner">
-        <span><strong>iOSの方へ：</strong>Safari下部メニューの共有ボタン［↑］から「ホーム画面に追加」でアプリ化できます。</span>
-        <button type="button" id="close-ios-banner" class="close-banner" aria-label="案内を閉じる">×</button>
       </div>
     </div>
   </header>
@@ -159,10 +152,10 @@
 
     <!-- ② 収入・扶養 / 控除：モードに応じて表示内容を完全に分離 -->
     <section id="tab-income" class="tab-section">
-      <!-- 学生向け表示：バイト時給・シフト・分刻み計算・差し引き＋仕送り＋扶養の壁 -->
+      <!-- 学生向け表示：カレンダー型バイトシフト・分刻み計算・差し引き＋仕送り＋扶養の壁 -->
       <div id="income-student-view" data-only-mode="student">
         <div class="card">
-          <div class="card-title">バイト時給・シフト見込み（1か月分）</div>
+          <div class="card-title">バイト時給・カレンダーシフト</div>
           <div class="form-row mb-0">
             <div class="flex-1">
               <label for="inc-wage">バイト時給（円）</label>
@@ -183,37 +176,93 @@
 
           <div class="sub-section">
             <div class="sub-section-title">
-              <span>登録シフト（1か月分）</span>
+              <span>シフトカレンダー</span>
               <span id="shift-total-badge" class="tag num">0日 / 0時間</span>
             </div>
-            <div id="shift-list"></div>
-            <form id="shift-form" class="shift-form-box">
-              <div class="form-group mb-8">
-                <label for="shift-label">シフト名・日付メモ</label>
-                <input type="text" id="shift-label" placeholder="例: 11/28 夕方 / 平日シフト">
+
+            <div class="cal-toolbar">
+              <button type="button" id="btn-cal-prev" class="btn btn-sm" aria-label="前の月へ">‹ 前月</button>
+              <div id="cal-month-title" class="cal-month-title num">----年--月</div>
+              <div class="cal-nav-right">
+                <button type="button" id="btn-cal-today" class="btn btn-sm">今月</button>
+                <button type="button" id="btn-cal-next" class="btn btn-sm" aria-label="次の月へ">翌月 ›</button>
               </div>
-              <div class="form-row">
-                <div class="flex-1">
-                  <label for="shift-start">開始時刻</label>
-                  <input type="time" id="shift-start" value="17:00" required>
-                </div>
-                <div class="flex-1">
-                  <label for="shift-end">終了時刻</label>
-                  <input type="time" id="shift-end" value="21:30" required>
-                </div>
+            </div>
+
+            <!-- 保存済みシフトを選んで日付をポンポン押せるスタンプバー -->
+            <div id="shift-stamp-bar" class="stamp-bar" role="toolbar" aria-label="シフト入力モード切替"></div>
+            <p id="shift-stamp-hint" class="stamp-hint">日付をタップすると、下の編集エリアで保存済みシフトの選択や新規追加ができます。</p>
+
+            <!-- 7列の月間カレンダー -->
+            <div class="cal-weekdays" aria-hidden="true">
+              <span class="is-sun">日</span>
+              <span>月</span>
+              <span>火</span>
+              <span>水</span>
+              <span>木</span>
+              <span>金</span>
+              <span class="is-sat">土</span>
+            </div>
+            <div id="shift-calendar-grid" class="cal-grid"></div>
+
+            <!-- 選択日の編集・保存済みシフト選択・新規作成パネル -->
+            <div id="selected-day-editor" class="day-editor-box">
+              <div class="day-editor-header">
+                <span id="selected-day-label" class="day-editor-title num">--月--日 のシフト</span>
+                <span id="selected-day-pay" class="tag num">登録なし</span>
               </div>
-              <div class="form-row">
-                <div class="flex-1">
-                  <label for="shift-break">休憩時間（分）</label>
-                  <input type="number" id="shift-break" min="0" max="720" step="5" value="0" inputmode="numeric">
-                </div>
-                <div class="flex-1">
-                  <label for="shift-days">月の出勤日数（日）</label>
-                  <input type="number" id="shift-days" min="1" max="31" value="1" inputmode="numeric">
-                </div>
+              <div id="selected-day-list" class="day-shift-list"></div>
+
+              <div class="template-picker-wrap">
+                <div class="template-picker-title">保存したシフト内容から選ぶ（タップで反映）</div>
+                <div id="saved-shift-templates" class="template-list"></div>
               </div>
-              <button type="submit" class="btn btn-primary w-full">+ シフトを追加</button>
-            </form>
+
+              <div class="new-shift-toggle-row">
+                <button type="button" id="btn-toggle-shift-form" class="btn btn-sm w-full" aria-expanded="false" aria-controls="shift-form">+ 新しいシフト内容を追加</button>
+              </div>
+
+              <form id="shift-form" class="shift-form-box" hidden>
+                <div class="form-row">
+                  <div class="flex-2">
+                    <label for="shift-label">シフト名</label>
+                    <input type="text" id="shift-label" placeholder="例: 早番・深夜・臨時バイト">
+                  </div>
+                  <div class="w-110">
+                    <label for="shift-color">ラベル色</label>
+                    <select id="shift-color">
+                      <option value="navy">ネイビー</option>
+                      <option value="teal">ティール</option>
+                      <option value="sky">スカイ</option>
+                      <option value="amber">オレンジ</option>
+                      <option value="rose">ローズ</option>
+                    </select>
+                  </div>
+                </div>
+                <div class="form-row">
+                  <div class="flex-1">
+                    <label for="shift-start">開始時刻</label>
+                    <input type="time" id="shift-start" value="17:00" required>
+                  </div>
+                  <div class="flex-1">
+                    <label for="shift-end">終了時刻</label>
+                    <input type="time" id="shift-end" value="21:30" required>
+                  </div>
+                  <div class="w-100">
+                    <label for="shift-break">休憩(分)</label>
+                    <input type="number" id="shift-break" min="0" max="720" step="5" value="0" inputmode="numeric">
+                  </div>
+                </div>
+                <label class="shift-save-check">
+                  <input type="checkbox" id="shift-save-template" checked>
+                  <span>このシフト内容を保存する（次回も選択可能にする）</span>
+                </label>
+                <div class="form-row mb-0 mt-8">
+                  <button type="submit" class="btn btn-primary flex-2">この日に追加</button>
+                  <button type="button" id="btn-save-template-only" class="btn flex-1">内容だけ保存</button>
+                </div>
+              </form>
+            </div>
           </div>
 
           <div class="sub-section">
@@ -258,8 +307,8 @@
 
           <div class="wall-highlight">
             <div>
-              <div class="wall-label-main">1か月分の給料見込み</div>
-              <div id="shift-unit-note" class="wall-note-sub num">実働 0時間 / 15分刻みで計算</div>
+              <div id="shift-month-summary-label" class="wall-label-main">今月の給料見込み</div>
+              <div id="shift-unit-note" class="wall-note-sub num">0日出勤・実働 0時間 / 15分刻みで計算</div>
             </div>
             <span id="parttime-monthly-total" class="num wall-value-lg">¥0</span>
           </div>
@@ -616,6 +665,11 @@
         </label>
       </div>
 
+      <div id="settings-install-section" class="settings-section">
+        <div class="settings-section-label">ホーム画面へアプリ追加（iPhone / Android）</div>
+        <button type="button" id="btn-settings-install" class="btn btn-install-outline w-full">ホーム画面に追加・インストール方法を見る</button>
+      </div>
+
       <button type="button" id="btn-done-settings" class="btn w-full">閉じる</button>
     </div>
   </div>
@@ -638,7 +692,7 @@
         </li>
         <li class="guide-step">
           <span class="guide-step-num num">2</span>
-          <span><strong>収入・扶養</strong>：バイト時給と何分刻みかを選び、シフトや差し引き（まかない・交通費）を入れると1か月分の給料見込みと扶養の壁を自動計算します。</span>
+          <span><strong>収入・扶養</strong>：カレンダーの日付やスタンプでシフトを登録でき、保存したシフト内容を次回もワンタップで選べます。分刻み計算や差し引き（まかない・交通費）にも対応。</span>
         </li>
         <li class="guide-step">
           <span class="guide-step-num num">3</span>
@@ -650,6 +704,63 @@
         <button type="button" id="btn-confirm-guide" class="btn btn-primary w-full guide-confirm-btn">確認しました</button>
         <button type="button" id="btn-dont-show-guide" class="btn w-full guide-dismiss-btn">次回から表示しない</button>
       </div>
+    </div>
+  </div>
+
+  <!-- スマホ向け PWA インストール手順モーダル（iPhone / Android 切り替え対応） -->
+  <div id="install-modal" class="modal-overlay" role="dialog" aria-modal="true" aria-labelledby="install-modal-title" hidden>
+    <div class="modal-dialog install-dialog">
+      <div class="modal-header">
+        <h2 id="install-modal-title" class="modal-title">ホーム画面にアプリを追加</h2>
+        <button type="button" id="btn-close-install" class="modal-close-btn" aria-label="インストール案内を閉じる">×</button>
+      </div>
+
+      <p class="guide-lead">ホーム画面に追加すると、ブラウザの枠がない通常のアプリと同じ見た目で起動できます（オフラインでも表示可能）。</p>
+
+      <div id="install-inapp-alert" class="install-alert" hidden>
+        現在アプリ内ブラウザ（LINE / Instagram等）で開いている可能性があります。右下の「…」や共有メニューから<strong>「Safari で開く」</strong>または<strong>「Chrome で開く」</strong>を選んでから追加してください。
+      </div>
+
+      <div class="install-tabs" role="tablist" aria-label="端末の種類">
+        <button type="button" id="install-tab-ios" class="install-tab-btn active" role="tab" aria-selected="true" aria-controls="install-panel-ios">iPhone / iPad</button>
+        <button type="button" id="install-tab-android" class="install-tab-btn" role="tab" aria-selected="false" aria-controls="install-panel-android">Android</button>
+      </div>
+
+      <div id="install-panel-ios" class="install-panel" role="tabpanel" aria-labelledby="install-tab-ios">
+        <ol class="guide-steps">
+          <li class="guide-step">
+            <span class="guide-step-num num">1</span>
+            <span><strong>Safari</strong> でこのページを開きます（画面下または上のアドレスバーを確認）。</span>
+          </li>
+          <li class="guide-step">
+            <span class="guide-step-num num">2</span>
+            <span>画面下部メニュー中央の<strong>共有ボタン（四角に上向き矢印［↑］）</strong>をタップします。</span>
+          </li>
+          <li class="guide-step">
+            <span class="guide-step-num num">3</span>
+            <span>メニュー内の<strong>「ホーム画面に追加」</strong>を選び、右上の<strong>「追加」</strong>を押せば完了です。</span>
+          </li>
+        </ol>
+      </div>
+
+      <div id="install-panel-android" class="install-panel" role="tabpanel" aria-labelledby="install-tab-android" hidden>
+        <ol class="guide-steps">
+          <li class="guide-step">
+            <span class="guide-step-num num">1</span>
+            <span><strong>Chrome</strong> でこのページを開きます。</span>
+          </li>
+          <li class="guide-step">
+            <span class="guide-step-num num">2</span>
+            <span>ブラウザ右上のメニュー<strong>「︙」</strong>をタップします。</span>
+          </li>
+          <li class="guide-step">
+            <span class="guide-step-num num">3</span>
+            <span><strong>「アプリをインストール」</strong>または<strong>「ホーム画面に追加」</strong>をタップして追加すると、アプリ形式で起動できます。</span>
+          </li>
+        </ol>
+      </div>
+
+      <button type="button" id="btn-done-install" class="btn btn-primary w-full mt-12">閉じる</button>
     </div>
   </div>
 

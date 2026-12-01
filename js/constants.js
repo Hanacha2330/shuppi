@@ -34,7 +34,7 @@ export const MODE_GUIDE_CONTENT = {
       },
       {
         label: '収入・扶養',
-        text: 'バイト時給と何分刻みかを選び、シフトや差し引き（まかない・交通費）を入れると1か月分の給料見込みと扶養の壁を自動計算します。'
+        text: 'カレンダーの日付やスタンプでシフトを登録でき、保存したシフト内容を次回もワンタップで選べます。分刻み計算や差し引き（まかない・交通費）にも対応。'
       },
       {
         label: '出費・計算式',
@@ -79,6 +79,21 @@ export const SHIFT_DEDUCTION_TYPES = {
   PER_SHIFT: 'per_shift',
   MONTHLY: 'monthly'
 };
+
+/** 学生モード：カレンダーシフトで選べるラベル色キー */
+export const SHIFT_COLORS = ['navy', 'teal', 'sky', 'amber', 'rose'];
+
+/** シフトラベル色の日本語表示名 */
+export const SHIFT_COLOR_LABELS = {
+  navy: 'ネイビー',
+  teal: 'ティール',
+  sky: 'スカイ',
+  amber: 'オレンジ',
+  rose: 'ローズ'
+};
+
+/** カレンダーの曜日見出し（日曜始まり） */
+export const WEEKDAY_LABELS_JA = ['日', '月', '火', '水', '木', '金', '土'];
 
 /** 社会人モード：副業の確定申告目安ライン（年間所得20万円の壁） */
 export const SIDE_JOB_WALL_LIMIT = 200000;
@@ -274,9 +289,85 @@ export function getRemainingDaysForCycle(payday = 0, date = new Date()) {
 }
 
 /**
+ * 指定された Date の年月を `"YYYY-MM"` 形式で返します。
+ *
+ * @param {Date} [date]
+ * @returns {string}
+ */
+export function getCurrentYearMonth(date = new Date()) {
+  const year = date.getFullYear();
+  const month = String(date.getMonth() + 1).padStart(2, '0');
+  return `${year}-${month}`;
+}
+
+/**
+ * 初期サンプル用に、指定月（YYYY-MM）のカレンダーへシフトを自動配置します。
+ *
+ * @param {string} ymStr
+ * @param {Array} templates
+ * @returns {Array}
+ */
+export function createDefaultCalendarShifts(ymStr, templates) {
+  if (!Array.isArray(templates) || templates.length < 2) return [];
+  const parts = String(ymStr).split('-');
+  const year = Number(parts[0]);
+  const month = Number(parts[1]);
+  if (!Number.isFinite(year) || !Number.isFinite(month)) return [];
+
+  const daysInMonth = new Date(year, month, 0).getDate();
+  const result = [];
+  let weekdayCount = 0;
+  let weekendCount = 0;
+  let nextId = 501;
+
+  for (let day = 1; day <= daysInMonth; day += 1) {
+    const weekday = new Date(year, month - 1, day).getDay();
+    const dateStr = `${ymStr}-${String(day).padStart(2, '0')}`;
+
+    // 火・木に最大8日「平日夕方」を配置
+    if ((weekday === 2 || weekday === 4) && weekdayCount < 8) {
+      const tpl = templates[0];
+      result.push({
+        id: nextId++,
+        date: dateStr,
+        templateId: tpl.id,
+        label: tpl.label,
+        startTime: tpl.startTime,
+        endTime: tpl.endTime,
+        breakMinutes: tpl.breakMinutes,
+        color: tpl.color
+      });
+      weekdayCount += 1;
+    } else if ((weekday === 0 || weekday === 6) && weekendCount < 4) {
+      // 土・日に最大4日「土日ロング」を配置
+      const tpl = templates[1];
+      result.push({
+        id: nextId++,
+        date: dateStr,
+        templateId: tpl.id,
+        label: tpl.label,
+        startTime: tpl.startTime,
+        endTime: tpl.endTime,
+        breakMinutes: tpl.breakMinutes,
+        color: tpl.color
+      });
+      weekendCount += 1;
+    }
+  }
+  return result;
+}
+
+/**
  * 学生モード用の初期サンプルプロファイルを生成します。
  */
 export function createStudentDefaultProfile() {
+  const shiftMonth = getCurrentYearMonth();
+  const shiftTemplates = [
+    { id: 301, label: '平日夕方', startTime: '17:00', endTime: '21:20', breakMinutes: 0, color: 'navy' },
+    { id: 302, label: '土日ロング', startTime: '11:00', endTime: '17:30', breakMinutes: 45, color: 'teal' },
+    { id: 303, label: '授業後ショート', startTime: '18:30', endTime: '21:30', breakMinutes: 0, color: 'sky' }
+  ];
+
   return {
     settings: {
       savingsGoal: 15000,
@@ -290,10 +381,9 @@ export function createStudentDefaultProfile() {
       wallLimit: DEFAULT_WALL_LIMIT,
       ytdIncome: 520000
     },
-    shifts: [
-      { id: 301, label: '平日夕方シフト', startTime: '17:00', endTime: '21:20', breakMinutes: 0, days: 8, active: true },
-      { id: 302, label: '土日ロングシフト', startTime: '11:00', endTime: '17:30', breakMinutes: 45, days: 4, active: true }
-    ],
+    shiftMonth,
+    shiftTemplates,
+    calendarShifts: createDefaultCalendarShifts(shiftMonth, shiftTemplates),
     shiftDeductions: [
       { id: 401, name: 'まかない代', type: SHIFT_DEDUCTION_TYPES.PER_SHIFT, amount: 200, active: true },
       { id: 402, name: '交通費（自己負担分）', type: SHIFT_DEDUCTION_TYPES.MONTHLY, amount: 2400, active: true }
@@ -417,7 +507,9 @@ export function createEmptyProfile(mode) {
       wallLimit: DEFAULT_WALL_LIMIT,
       ytdIncome: 0
     },
-    shifts: [],
+    shiftMonth: getCurrentYearMonth(),
+    shiftTemplates: [],
+    calendarShifts: [],
     shiftDeductions: [],
     fixedExpenses: [],
     varExpenses: [],
