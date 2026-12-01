@@ -82,6 +82,12 @@ header {
   gap: 8px;
 }
 
+.app-brand {
+  display: flex;
+  flex-direction: column;
+  gap: 1px;
+}
+
 .app-title {
   font-size: 15px;
   font-weight: 700;
@@ -89,6 +95,14 @@ header {
   display: flex;
   align-items: center;
   gap: 8px;
+}
+
+.app-version {
+  font-size: 10px;
+  font-weight: 500;
+  color: var(--text-sub);
+  line-height: 1.1;
+  letter-spacing: 0.02em;
 }
 
 .app-badge {

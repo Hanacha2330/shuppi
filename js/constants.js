@@ -6,6 +6,9 @@
  * カテゴリ・計算式テンプレートを持つよう整理しています。
  */
 
+/** 画面ヘッダーに表示するアプリバージョン表記 */
+export const APP_VERSION = '1.2.2';
+
 /** 利用モードを表す定数 */
 export const APP_MODES = {
   STUDENT: 'student',

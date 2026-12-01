@@ -6,8 +6,8 @@
  * スマホ向けインストール案内モーダルの開閉と背面スクロールロックを一元管理します。
  */
 
-import { APP_MODES, MODE_GUIDE_CONTENT } from './constants.js?v=12';
-import { isGuideDismissed } from './storage.js?v=12';
+import { APP_MODES, MODE_GUIDE_CONTENT } from './constants.js?v=13';
+import { isGuideDismissed } from './storage.js?v=13';
 
 function byId(id) {
   return document.getElementById(id);

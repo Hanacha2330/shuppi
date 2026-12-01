@@ -19,7 +19,7 @@ import {
   createEmptyProfile,
   getFormulaPresetsForMode,
   getRemainingDaysForCycle
-} from './constants.js?v=12';
+} from './constants.js?v=13';
 import {
   generateId,
   getActiveProfile,
@@ -30,8 +30,8 @@ import {
   setGuideDismissed,
   serializeBackupData,
   parseBackupJson
-} from './storage.js?v=12';
-import { calcMetrics } from './calculator.js?v=12';
+} from './storage.js?v=13';
+import { calcMetrics } from './calculator.js?v=13';
 import {
   normalizeTimeUnit,
   normalizeShiftColor,
@@ -40,8 +40,8 @@ import {
   isValidDateString,
   getDefaultSelectedDateForMonth,
   matchesShiftTemplate
-} from './shiftCalculator.js?v=12';
-import { setupPWA } from './pwa.js?v=12';
+} from './shiftCalculator.js?v=13';
+import { setupPWA } from './pwa.js?v=13';
 import {
   isSettingsOpen,
   isGuideOpen,
@@ -49,13 +49,13 @@ import {
   setSettingsVisible,
   setGuideVisible,
   setInstallModalVisible
-} from './modals.js?v=12';
+} from './modals.js?v=13';
 import {
   renderApp,
   switchTab,
   insertVariableAtCursor,
   showBackupFeedback
-} from './ui.js?v=12';
+} from './ui.js?v=13';
 
 /** アプリ全体で共有する現在のデータ状態 */
 let appData = loadAppData();

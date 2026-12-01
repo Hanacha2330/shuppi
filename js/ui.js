@@ -7,13 +7,14 @@
  */
 
 import {
+  APP_VERSION,
   APP_MODES,
   FORMULA_VAR,
   getCategoriesForMode,
   getFormulaChipsForMode
-} from './constants.js?v=12';
-import { getActiveProfile } from './storage.js?v=12';
-import { renderStudentShiftSection } from './shiftUi.js?v=12';
+} from './constants.js?v=13';
+import { getActiveProfile } from './storage.js?v=13';
+import { renderStudentShiftSection } from './shiftUi.js?v=13';
 import {
   calcMetrics,
   calcWallMetrics,
@@ -24,7 +25,7 @@ import {
   evaluateCustomFormula,
   formatYen,
   formatFormulaValue
-} from './calculator.js?v=12';
+} from './calculator.js?v=13';
 
 const BUDGET_STATUS_TEXT = {
   danger: '予算オーバーしています（目標貯金や出費を調整してください）',
@@ -165,7 +166,8 @@ function renderModeState(appData) {
   // body[data-mode="worker"] のテーマカラーを切り替え
   document.body.dataset.mode = mode;
 
-  // ヘッダーの現在モードバッジや各ラベルを更新
+  // ヘッダーのバージョン表記・現在モードバッジ・各ラベルを更新
+  setText('app-version', `version ${APP_VERSION}`);
   setText('header-mode-badge', isWorker ? '社会人モード' : '学生モード');
   setText('tab-btn-income', isWorker ? '収入・控除' : '収入・扶養');
   setText('sum-income-label', isWorker ? '手取り収入' : '今月の収入');

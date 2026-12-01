@@ -18,18 +18,21 @@
   <!-- iOS Safari は SVG 非対応かつ透過背景だと黒枠が出るため、不透明背景の180px PNGを指定 -->
   <link rel="apple-touch-icon" sizes="180x180" href="./icons/icon-180.png">
 
-  <link rel="stylesheet" href="./css/styles.css?v=12">
+  <link rel="stylesheet" href="./css/styles.css?v=13">
   <!-- type="module" により HTML の解析後に遅延実行され、import/export で分割管理できる -->
-  <script type="module" src="./js/app.js?v=12"></script>
+  <script type="module" src="./js/app.js?v=13"></script>
 </head>
 <body data-mode="student">
 
-  <!-- 上部固定ヘッダー：タイトル・現在モード表示・使い方・設定・スマホ向けインストールボタン -->
+  <!-- 上部固定ヘッダー：タイトル・バージョン・現在モード表示・使い方・設定・スマホ向けインストールボタン -->
   <header>
     <div class="header-inner">
-      <div class="app-title">
-        <span>Campus Wallet</span>
-        <span id="header-mode-badge" class="mode-pill">学生モード</span>
+      <div class="app-brand">
+        <div class="app-title">
+          <span>Campus Wallet</span>
+          <span id="header-mode-badge" class="mode-pill">学生モード</span>
+        </div>
+        <div id="app-version" class="app-version num">version 1.2.2</div>
       </div>
       <div class="header-actions">
         <button type="button" id="btn-toggle-guide" class="btn-header btn-header-sub" aria-expanded="false" aria-controls="usage-guide">使い方</button>

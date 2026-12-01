@@ -14,10 +14,10 @@ import {
   DAILY_BUDGET_WARN_THRESHOLD,
   WALL_WARN_PERCENT,
   getCategoriesForMode
-} from './constants.js?v=12';
-import { getActiveProfile } from './storage.js?v=12';
-import { evaluateMathExpression } from './formulaParser.js?v=12';
-import { calcStudentShiftSummary } from './shiftCalculator.js?v=12';
+} from './constants.js?v=13';
+import { getActiveProfile } from './storage.js?v=13';
+import { evaluateMathExpression } from './formulaParser.js?v=13';
+import { calcStudentShiftSummary } from './shiftCalculator.js?v=13';
 
 /**
  * 総務省のふるさと納税上限額目安表をベースにした簡易早見テーブル。

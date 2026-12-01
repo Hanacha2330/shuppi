@@ -6,15 +6,15 @@
  * 日別シフト編集・保存済みシフト選択・まかない/交通費差し引きを描画します。
  */
 
-import { SHIFT_DEDUCTION_TYPES } from './constants.js?v=12';
-import { formatYen } from './calculator.js?v=12';
+import { SHIFT_DEDUCTION_TYPES } from './constants.js?v=13';
+import { formatYen } from './calculator.js?v=13';
 import {
   formatYearMonthJa,
   formatDateHeadingJa,
   formatDurationMinutes,
   getDefaultSelectedDateForMonth,
   matchesShiftTemplate
-} from './shiftCalculator.js?v=12';
+} from './shiftCalculator.js?v=13';
 
 function byId(id) {
   return document.getElementById(id);

@@ -6,8 +6,8 @@
  * HTML / CSS / JS / 画像をブラウザのキャッシュに保存します。
  */
 
-/** アセット・キャッシュのバージョン（更新時は v12 → v13 のように上げる） */
-const ASSET_VERSION = 'v12';
+/** アセット・キャッシュのバージョン（更新時は v13 → v14 のように上げる） */
+const ASSET_VERSION = 'v13';
 const CACHE_NAME = `campus-wallet-${ASSET_VERSION}`;
 
 /** 初回インストール時にあらかじめ保存しておくアプリ一式のファイル一覧 */
@@ -20,17 +20,17 @@ const PRECACHE_ASSETS = [
   './icons/icon-192.png',
   './icons/icon-512.png',
   './icons/icon-512-maskable.png',
-  './css/styles.css?v=12',
-  './js/constants.js?v=12',
-  './js/storage.js?v=12',
-  './js/formulaParser.js?v=12',
-  './js/shiftCalculator.js?v=12',
-  './js/calculator.js?v=12',
-  './js/modals.js?v=12',
-  './js/pwa.js?v=12',
-  './js/shiftUi.js?v=12',
-  './js/ui.js?v=12',
-  './js/app.js?v=12'
+  './css/styles.css?v=13',
+  './js/constants.js?v=13',
+  './js/storage.js?v=13',
+  './js/formulaParser.js?v=13',
+  './js/shiftCalculator.js?v=13',
+  './js/calculator.js?v=13',
+  './js/modals.js?v=13',
+  './js/pwa.js?v=13',
+  './js/shiftUi.js?v=13',
+  './js/ui.js?v=13',
+  './js/app.js?v=13'
 ];
 
 /**
@@ -66,7 +66,8 @@ self.addEventListener('activate', (event) => {
 
 /**
  * 3. fetch イベント：アプリがファイルやページを読み込むたびに実行
- * Network-First（まずネットから最新を取得し、オフライン時のみキャッシュを返す）方式です。
+ * 画面遷移（HTML）は cache: 'no-cache' で常にサーバー上の更新を確認し、
+ * オフライン時のみキャッシュから返します。
  */
 self.addEventListener('fetch', (event) => {
   if (event.request.method !== 'GET') return;
@@ -74,8 +75,12 @@ self.addEventListener('fetch', (event) => {
   const requestUrl = new URL(event.request.url);
   if (requestUrl.origin !== self.location.origin) return;
 
+  const networkRequest = event.request.mode === 'navigate'
+    ? new Request(event.request, { cache: 'no-cache' })
+    : event.request;
+
   event.respondWith(
-    fetch(event.request)
+    fetch(networkRequest)
       .then((response) => {
         if (response && response.ok && response.type === 'basic') {
           const responseClone = response.clone();
