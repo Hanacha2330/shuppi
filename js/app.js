@@ -8,18 +8,21 @@
 
 import {
   APP_MODES,
+  APP_THEMES,
   DEFAULT_WALL_LIMIT,
   DEFAULT_SHIFT_TIME_UNIT,
   SHIFT_DEDUCTION_TYPES,
+  SHIFT_ADJUSTMENT_SIGNS,
   DEFAULT_WORKER_DEDUCTION_RATE,
   MAX_DAYS_IN_MONTH,
   MAX_HISTORY_ITEMS,
   getCurrentYearMonth,
+  getTodayDateString,
   createDefaultProfile,
   createEmptyProfile,
   getFormulaPresetsForMode,
   getRemainingDaysForCycle
-} from './constants.js?v=13';
+} from './constants.js?v=16';
 import {
   generateId,
   getActiveProfile,
@@ -28,34 +31,46 @@ import {
   upsertShiftTemplate,
   isGuideDismissed,
   setGuideDismissed,
+  loadThemePreference,
+  saveThemePreference,
   serializeBackupData,
   parseBackupJson
-} from './storage.js?v=13';
-import { calcMetrics } from './calculator.js?v=13';
+} from './storage.js?v=16';
+import { calcMetrics } from './calculator.js?v=16';
 import {
   normalizeTimeUnit,
   normalizeShiftColor,
+  normalizeHourlyWage,
   parseTimeToMinutes,
   shiftYearMonth,
   isValidDateString,
   getDefaultSelectedDateForMonth,
-  matchesShiftTemplate
-} from './shiftCalculator.js?v=13';
-import { setupPWA } from './pwa.js?v=13';
+  matchesShiftTemplate,
+  calcPriorYearShiftGross
+} from './shiftCalculator.js?v=16';
+import { setupPWA } from './pwa.js?v=16';
+import { setupAuth } from './auth.js?v=16';
 import {
   isSettingsOpen,
   isGuideOpen,
   isInstallModalOpen,
+  isEditModalOpen,
+  isAuthModalOpen,
+  renderThemeSelector,
   setSettingsVisible,
   setGuideVisible,
-  setInstallModalVisible
-} from './modals.js?v=13';
+  setInstallModalVisible,
+  setAuthModalVisible
+} from './modals.js?v=16';
+import { openEditModal, closeEditModal, bindEditModalActions } from './editModal.js?v=16';
+import { byId, readNumberInput } from './domUtils.js?v=16';
 import {
   renderApp,
+  applyTheme,
   switchTab,
   insertVariableAtCursor,
   showBackupFeedback
-} from './ui.js?v=13';
+} from './ui.js?v=16';
 
 /** アプリ全体で共有する現在のデータ状態 */
 let appData = loadAppData();
@@ -80,15 +95,6 @@ function commit(options = {}) {
   renderApp(appData, { ...options, shiftUiState });
 }
 
-function readNumberInput(id, { min = 0, max = Infinity, fallback = 0 } = {}) {
-  const el = document.getElementById(id);
-  const raw = el ? el.value : '';
-  if (raw === '') return fallback;
-  const num = Number(raw);
-  if (!Number.isFinite(num)) return fallback;
-  return Math.min(max, Math.max(min, num));
-}
-
 function bindLiveInputs(ids, handler) {
   ids.forEach((id) => {
     const el = document.getElementById(id);
@@ -101,17 +107,22 @@ function bindLiveInputs(ids, handler) {
 /**
  * 変動費を1件追加する共通処理（ホームのクイックメモ・出費管理タブの両方から利用）。
  */
-function addVarExpenseEntry(catSelectId, amountInputId, memoInputId = null) {
+function addVarExpenseEntry(catSelectId, amountInputId, memoInputId = null, dateInputId = null) {
   const catEl = document.getElementById(catSelectId);
   const amountEl = document.getElementById(amountInputId);
   const memoEl = memoInputId ? document.getElementById(memoInputId) : null;
+  const dateEl = dateInputId ? document.getElementById(dateInputId) : null;
   if (!catEl || !amountEl) return;
 
   const amount = Number(amountEl.value);
   if (!Number.isFinite(amount) || amount <= 0) return;
 
+  const rawDate = dateEl ? dateEl.value.trim() : '';
+  const date = isValidDateString(rawDate) ? rawDate : getTodayDateString();
+
   getActiveProfile(appData).varExpenses.push({
     id: generateId(),
+    date,
     category: catEl.value,
     memo: memoEl ? memoEl.value.trim() : '',
     amount
@@ -176,17 +187,24 @@ function handleWorkerSettingsUpdate(forceSyncInputs) {
   commit({ forceSyncInputs });
 }
 
-/** 学生モードの収入・シフト計算単位・扶養の壁設定を更新します */
+/** 学生モードの収入・シフト計算単位・割増設定・扶養の壁設定を更新します */
 function handleStudentIncomeUpdate(forceSyncInputs) {
   const inc = appData.profiles.student.income;
   inc.wage = readNumberInput('inc-wage', { min: 0, fallback: 0 });
   inc.timeUnit = normalizeTimeUnit(
     readNumberInput('inc-time-unit', { min: 1, fallback: DEFAULT_SHIFT_TIME_UNIT })
   );
+  const nightEl = document.getElementById('inc-night-bonus');
+  const overtimeEl = document.getElementById('inc-overtime-bonus');
+  if (nightEl) inc.enableNightBonus = Boolean(nightEl.checked);
+  if (overtimeEl) inc.enableOvertimeBonus = Boolean(overtimeEl.checked);
+
   inc.allowance = readNumberInput('inc-allowance', { min: 0, fallback: 0 });
   inc.other = readNumberInput('inc-other', { min: 0, fallback: 0 });
   inc.wallLimit = readNumberInput('wall-limit', { min: 1, fallback: DEFAULT_WALL_LIMIT });
-  inc.ytdIncome = readNumberInput('ytd-income', { min: 0, fallback: 0 });
+  if (!inc.autoSyncYtdFromCalendar) {
+    inc.ytdIncome = readNumberInput('ytd-income', { min: 0, fallback: 0 });
+  }
   commit({ forceSyncInputs });
 }
 
@@ -228,6 +246,7 @@ function bindSettingsAndGuideActions() {
   document.getElementById('btn-open-settings')?.addEventListener('click', () => {
     if (isGuideOpen()) setGuideVisible(false, appData.mode);
     if (isInstallModalOpen()) setInstallModalVisible(false);
+    if (isAuthModalOpen()) setAuthModalVisible(false);
     setSettingsVisible(true, appData.mode);
   });
 
@@ -271,6 +290,7 @@ function bindSettingsAndGuideActions() {
   document.getElementById('btn-toggle-guide')?.addEventListener('click', () => {
     if (isSettingsOpen()) closeSettings();
     if (isInstallModalOpen()) setInstallModalVisible(false);
+    if (isAuthModalOpen()) setAuthModalVisible(false);
     setGuideVisible(!isGuideOpen(), appData.mode);
   });
 
@@ -293,12 +313,41 @@ function bindSettingsAndGuideActions() {
   // Escape キーで開いているモーダルを閉じる
   document.addEventListener('keydown', (event) => {
     if (event.key !== 'Escape') return;
-    if (isInstallModalOpen()) {
+    if (isEditModalOpen()) {
+      closeEditModal();
+    } else if (isAuthModalOpen()) {
+      setAuthModalVisible(false);
+    } else if (isInstallModalOpen()) {
       setInstallModalVisible(false);
     } else if (isGuideOpen()) {
       setGuideVisible(false, appData.mode);
     } else if (isSettingsOpen()) {
       closeSettings();
+    }
+  });
+}
+
+/**
+ * 設定モーダル内のダークモード切替と、OSテーマ（端末連動）変更への追従を登録します。
+ */
+function bindThemeActions() {
+  applyTheme(loadThemePreference());
+
+  document.getElementById('theme-selector')?.addEventListener('click', (event) => {
+    const btn = event.target.closest('.theme-btn[data-theme]');
+    if (!btn) return;
+    const nextTheme = Object.values(APP_THEMES).includes(btn.dataset.theme)
+      ? btn.dataset.theme
+      : APP_THEMES.LIGHT;
+
+    saveThemePreference(nextTheme);
+    applyTheme(nextTheme);
+    renderThemeSelector(nextTheme);
+  });
+
+  window.matchMedia?.('(prefers-color-scheme: dark)').addEventListener?.('change', () => {
+    if (loadThemePreference() === APP_THEMES.SYSTEM) {
+      applyTheme(APP_THEMES.SYSTEM);
     }
   });
 }
@@ -338,9 +387,31 @@ function bindSettingsInputs() {
 
 function bindIncomeInputs() {
   bindLiveInputs(
-    ['inc-wage', 'inc-time-unit', 'inc-allowance', 'inc-other', 'wall-limit', 'ytd-income'],
+    [
+      'inc-wage',
+      'inc-time-unit',
+      'inc-night-bonus',
+      'inc-overtime-bonus',
+      'inc-allowance',
+      'inc-other',
+      'wall-limit',
+      'ytd-income'
+    ],
     handleStudentIncomeUpdate
   );
+
+  // 扶養の壁：カレンダーの前月まで累計をワンタップ取り込み＆自動連動トグル
+  document.getElementById('btn-sync-ytd-from-calendar')?.addEventListener('click', () => {
+    const stu = appData.profiles.student;
+    const prior = calcPriorYearShiftGross(stu);
+    stu.income.ytdIncome = prior.priorGross;
+    commit({ forceSyncInputs: true });
+  });
+
+  document.getElementById('toggle-auto-ytd-sync')?.addEventListener('change', (event) => {
+    appData.profiles.student.income.autoSyncYtdFromCalendar = Boolean(event.target.checked);
+    commit({ forceSyncInputs: true });
+  });
 
   bindLiveInputs(
     [
@@ -376,6 +447,7 @@ function toggleTemplateOnDate(dateStr, tpl) {
       startTime: tpl.startTime,
       endTime: tpl.endTime,
       breakMinutes: tpl.breakMinutes,
+      hourlyWage: tpl.hourlyWage ?? null,
       color: tpl.color
     });
     stu.calendarShifts.sort((a, b) => a.date.localeCompare(b.date) || (a.id - b.id));
@@ -388,6 +460,7 @@ function readShiftDraftFromForm() {
   const colorEl = document.getElementById('shift-color');
   const startEl = document.getElementById('shift-start');
   const endEl = document.getElementById('shift-end');
+  const wageEl = document.getElementById('shift-custom-wage');
   if (!startEl || !endEl) return null;
 
   const startTime = startEl.value.trim();
@@ -401,15 +474,18 @@ function readShiftDraftFromForm() {
     color: normalizeShiftColor(colorEl?.value),
     startTime,
     endTime,
-    breakMinutes: Math.round(readNumberInput('shift-break', { min: 0, max: 720, fallback: 0 }))
+    breakMinutes: Math.round(readNumberInput('shift-break', { min: 0, max: 720, fallback: 0 })),
+    hourlyWage: normalizeHourlyWage(wageEl?.value)
   };
 }
 
 function resetNewShiftForm() {
   const labelEl = document.getElementById('shift-label');
   const breakEl = document.getElementById('shift-break');
+  const wageEl = document.getElementById('shift-custom-wage');
   if (labelEl) labelEl.value = '';
   if (breakEl) breakEl.value = '0';
+  if (wageEl) wageEl.value = '';
   shiftUiState.isNewShiftFormOpen = false;
 }
 
@@ -479,7 +555,7 @@ function bindStudentShiftActions() {
     stu.calendarShifts = stu.calendarShifts.filter((entry) => entry.id !== id);
   });
 
-  // 保存済みシフト内容からのワンタップ反映・テンプレート削除
+  // 保存済みシフト内容からのワンタップ反映・編集・テンプレート削除
   document.getElementById('saved-shift-templates')?.addEventListener('click', (event) => {
     const applyBtn = event.target.closest('[data-action="apply-template"]');
     if (applyBtn) {
@@ -488,6 +564,12 @@ function bindStudentShiftActions() {
       if (!tpl) return;
       ensureValidSelectedDate();
       toggleTemplateOnDate(shiftUiState.selectedDate, tpl);
+      return;
+    }
+
+    const editBtn = event.target.closest('[data-action="edit-template"]');
+    if (editBtn) {
+      openEditModal(appData, 'template', Number(editBtn.dataset.id));
       return;
     }
 
@@ -542,10 +624,11 @@ function bindStudentShiftActions() {
     commit();
   });
 
-  // まかない・交通費などの差し引き追加・ON/OFF・削除
+  // 手当（＋）・まかない/交通費などの差し引き（−）追加・ON/OFF・削除
   document.getElementById('shift-deduction-form')?.addEventListener('submit', (event) => {
     event.preventDefault();
     const nameEl = document.getElementById('deduct-name');
+    const signEl = document.getElementById('deduct-sign');
     const typeEl = document.getElementById('deduct-type');
     const amountEl = document.getElementById('deduct-amount');
     if (!nameEl || !typeEl || !amountEl) return;
@@ -554,6 +637,9 @@ function bindStudentShiftActions() {
     const amount = Math.round(Number(amountEl.value));
     if (!name || !Number.isFinite(amount) || amount <= 0) return;
 
+    const sign = signEl?.value === SHIFT_ADJUSTMENT_SIGNS.ALLOWANCE
+      ? SHIFT_ADJUSTMENT_SIGNS.ALLOWANCE
+      : SHIFT_ADJUSTMENT_SIGNS.DEDUCT;
     const type = typeEl.value === SHIFT_DEDUCTION_TYPES.PER_SHIFT
       ? SHIFT_DEDUCTION_TYPES.PER_SHIFT
       : SHIFT_DEDUCTION_TYPES.MONTHLY;
@@ -561,6 +647,7 @@ function bindStudentShiftActions() {
     stuProfile().shiftDeductions.push({
       id: generateId(),
       name,
+      sign,
       type,
       amount,
       active: true
@@ -579,17 +666,23 @@ function bindStudentShiftActions() {
 }
 
 function bindExpenseSections() {
+  // 変動費フォームの日付欄に今日の日付を初期セット
+  const newVarDateEl = byId('new-var-date');
+  if (newVarDateEl && !newVarDateEl.value) {
+    newVarDateEl.value = getTodayDateString();
+  }
+
   // クイック出費メモ
-  document.getElementById('quick-expense-form')?.addEventListener('submit', (event) => {
+  byId('quick-expense-form')?.addEventListener('submit', (event) => {
     event.preventDefault();
     addVarExpenseEntry('quick-cat', 'quick-amount');
   });
 
-  // 固定費の追加・ON/OFF切替・削除
-  document.getElementById('fixed-expense-form')?.addEventListener('submit', (event) => {
+  // 固定費の追加・ON/OFF切替・編集・削除
+  byId('fixed-expense-form')?.addEventListener('submit', (event) => {
     event.preventDefault();
-    const nameEl = document.getElementById('new-fixed-name');
-    const amountEl = document.getElementById('new-fixed-amount');
+    const nameEl = byId('new-fixed-name');
+    const amountEl = byId('new-fixed-amount');
     if (!nameEl || !amountEl) return;
 
     const name = nameEl.value.trim();
@@ -608,16 +701,26 @@ function bindExpenseSections() {
   });
 
   bindListToggle('fixed-list', 'toggle-fixed', () => getActiveProfile(appData).fixedExpenses);
-
+  byId('fixed-list')?.addEventListener('click', (event) => {
+    const editBtn = event.target.closest('[data-action="edit-fixed"]');
+    if (!editBtn) return;
+    openEditModal(appData, 'fixed', Number(editBtn.dataset.id));
+  });
   bindListDelete('fixed-list', 'delete-fixed', (id) => {
     const profile = getActiveProfile(appData);
     profile.fixedExpenses = profile.fixedExpenses.filter((entry) => entry.id !== id);
   });
 
-  // 変動費の追加・削除
-  document.getElementById('var-expense-form')?.addEventListener('submit', (event) => {
+  // 変動費の追加・編集・削除
+  byId('var-expense-form')?.addEventListener('submit', (event) => {
     event.preventDefault();
-    addVarExpenseEntry('new-var-cat', 'new-var-amount', 'new-var-memo');
+    addVarExpenseEntry('new-var-cat', 'new-var-amount', 'new-var-memo', 'new-var-date');
+  });
+
+  byId('var-list')?.addEventListener('click', (event) => {
+    const editBtn = event.target.closest('[data-action="edit-var"]');
+    if (!editBtn) return;
+    openEditModal(appData, 'var', Number(editBtn.dataset.id));
   });
 
   bindListDelete('var-list', 'delete-var', (id) => {
@@ -771,7 +874,10 @@ function bindBackupAndResetActions() {
 
 function init() {
   setupPWA();
+  setupAuth({ getCurrentMode: () => appData.mode });
+  bindThemeActions();
   bindSettingsAndGuideActions();
+  bindEditModalActions(() => appData, () => commit());
   bindTabEvents();
   bindSettingsInputs();
   bindIncomeInputs();

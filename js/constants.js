@@ -7,7 +7,7 @@
  */
 
 /** 画面ヘッダーに表示するアプリバージョン表記 */
-export const APP_VERSION = '1.2.2';
+export const APP_VERSION = '1.4.0';
 
 /** 利用モードを表す定数 */
 export const APP_MODES = {
@@ -17,6 +17,16 @@ export const APP_MODES = {
 
 /** 収支データを localStorage に保存する際のキー名（既存データ互換のため固定） */
 export const STORAGE_KEY = 'campus_wallet_simple_v1';
+
+/** 表示テーマ設定を localStorage に保存する際のキー名 */
+export const THEME_STORAGE_KEY = 'campus_wallet_theme_v1';
+
+/** 選択可能な表示テーマ定数 */
+export const APP_THEMES = {
+  LIGHT: 'light',
+  DARK: 'dark',
+  SYSTEM: 'system'
+};
 
 /** 「はじめての使い方」ガイドの非表示設定を保存するモード別キー名 */
 export const GUIDE_DISMISSED_KEYS = {
@@ -33,15 +43,19 @@ export const MODE_GUIDE_CONTENT = {
     steps: [
       {
         label: 'ホーム',
-        text: '目標貯金額と残り日数から「今日使えるお金」を日割り計算。クイック出費メモですぐに支出を記録できます。'
+        text: '目標貯金額と残り日数から「今日使えるお金」を日割り計算。今日使った額の確認やクイック出費メモも使えます。'
+      },
+      {
+        label: 'シフト',
+        text: 'カレンダーの日付やスタンプでシフトを登録でき、保存したシフト内容を次回もワンタップで選択・編集できます。'
       },
       {
         label: '収入・扶養',
-        text: 'カレンダーの日付やスタンプでシフトを登録でき、保存したシフト内容を次回もワンタップで選べます。分刻み計算や差し引き（まかない・交通費）にも対応。'
+        text: '基本時給・何分刻み・深夜/残業割増・手当/差し引きを設定し、103万〜150万円の扶養の壁を自動逆算します。'
       },
       {
         label: '出費・計算式',
-        text: '固定費や変動費の管理に加え、「旅行代まであと何時間？」など自由な計算式を作成できます。'
+        text: '固定費・変動費・月次グラフの管理に加え、「旅行代まであと何時間？」など自由な計算式を作成できます。'
       }
     ],
     note: '※右上の「設定」から社会人モードへ切替、「使い方」からいつでも見直せます'
@@ -77,11 +91,24 @@ export const SHIFT_TIME_UNITS = [1, 5, 10, 15, 30, 60];
 /** 学生モード：バイト時間計算のデフォルト単位（15分刻み） */
 export const DEFAULT_SHIFT_TIME_UNIT = 15;
 
-/** 学生モード：バイト代からの差し引き計算方法（1出勤ごと / 月額固定） */
+/** 学生モード：バイト代からの差し引き／支給計算方法（1出勤ごと / 月額固定） */
 export const SHIFT_DEDUCTION_TYPES = {
   PER_SHIFT: 'per_shift',
   MONTHLY: 'monthly'
 };
+
+/** 学生モード：シフトの調整項目の符号（差し引き − / 支給・手当 ＋） */
+export const SHIFT_ADJUSTMENT_SIGNS = {
+  DEDUCT: 'deduct',
+  ALLOWANCE: 'allowance'
+};
+
+/** 学生モード：深夜割増（22:00〜翌5:00）の割増率（+25%） */
+export const NIGHT_BONUS_RATE = 0.25;
+
+/** 学生モード：1日8時間（480分）を超えた場合の残業割増基準と割増率（+25%） */
+export const OVERTIME_THRESHOLD_MINUTES = 480;
+export const OVERTIME_BONUS_RATE = 0.25;
 
 /** 学生モード：カレンダーシフトで選べるラベル色キー */
 export const SHIFT_COLORS = ['navy', 'teal', 'sky', 'amber', 'rose'];
@@ -304,6 +331,18 @@ export function getCurrentYearMonth(date = new Date()) {
 }
 
 /**
+ * 指定された Date の日付をローカル時刻基準の `"YYYY-MM-DD"` 形式で返します。
+ *
+ * @param {Date} [date]
+ * @returns {string}
+ */
+export function getTodayDateString(date = new Date()) {
+  const ym = getCurrentYearMonth(date);
+  const day = String(date.getDate()).padStart(2, '0');
+  return `${ym}-${day}`;
+}
+
+/**
  * 初期サンプル用に、指定月（YYYY-MM）のカレンダーへシフトを自動配置します。
  *
  * @param {string} ymStr
@@ -338,6 +377,7 @@ export function createDefaultCalendarShifts(ymStr, templates) {
         startTime: tpl.startTime,
         endTime: tpl.endTime,
         breakMinutes: tpl.breakMinutes,
+        hourlyWage: tpl.hourlyWage ?? null,
         color: tpl.color
       });
       weekdayCount += 1;
@@ -352,6 +392,7 @@ export function createDefaultCalendarShifts(ymStr, templates) {
         startTime: tpl.startTime,
         endTime: tpl.endTime,
         breakMinutes: tpl.breakMinutes,
+        hourlyWage: tpl.hourlyWage ?? null,
         color: tpl.color
       });
       weekendCount += 1;
@@ -365,10 +406,11 @@ export function createDefaultCalendarShifts(ymStr, templates) {
  */
 export function createStudentDefaultProfile() {
   const shiftMonth = getCurrentYearMonth();
+  const todayStr = getTodayDateString();
   const shiftTemplates = [
-    { id: 301, label: '平日夕方', startTime: '17:00', endTime: '21:20', breakMinutes: 0, color: 'navy' },
-    { id: 302, label: '土日ロング', startTime: '11:00', endTime: '17:30', breakMinutes: 45, color: 'teal' },
-    { id: 303, label: '授業後ショート', startTime: '18:30', endTime: '21:30', breakMinutes: 0, color: 'sky' }
+    { id: 301, label: '平日夕方', startTime: '17:00', endTime: '21:20', breakMinutes: 0, hourlyWage: null, color: 'navy' },
+    { id: 302, label: '土日ロング', startTime: '11:00', endTime: '17:30', breakMinutes: 45, hourlyWage: null, color: 'teal' },
+    { id: 303, label: '授業後ショート', startTime: '18:30', endTime: '21:30', breakMinutes: 0, hourlyWage: null, color: 'sky' }
   ];
 
   return {
@@ -379,6 +421,9 @@ export function createStudentDefaultProfile() {
     income: {
       wage: 1150,
       timeUnit: DEFAULT_SHIFT_TIME_UNIT,
+      enableNightBonus: true,
+      enableOvertimeBonus: true,
+      autoSyncYtdFromCalendar: false,
       allowance: 40000,
       other: 0,
       wallLimit: DEFAULT_WALL_LIMIT,
@@ -388,8 +433,8 @@ export function createStudentDefaultProfile() {
     shiftTemplates,
     calendarShifts: createDefaultCalendarShifts(shiftMonth, shiftTemplates),
     shiftDeductions: [
-      { id: 401, name: 'まかない代', type: SHIFT_DEDUCTION_TYPES.PER_SHIFT, amount: 200, active: true },
-      { id: 402, name: '交通費（自己負担分）', type: SHIFT_DEDUCTION_TYPES.MONTHLY, amount: 2400, active: true }
+      { id: 401, name: 'まかない代', sign: SHIFT_ADJUSTMENT_SIGNS.DEDUCT, type: SHIFT_DEDUCTION_TYPES.PER_SHIFT, amount: 200, active: true },
+      { id: 402, name: '交通費（自己負担分）', sign: SHIFT_ADJUSTMENT_SIGNS.DEDUCT, type: SHIFT_DEDUCTION_TYPES.MONTHLY, amount: 2400, active: true }
     ],
     fixedExpenses: [
       { id: 1, name: '家賃・共益費', amount: 45000, active: true },
@@ -397,10 +442,10 @@ export function createStudentDefaultProfile() {
       { id: 3, name: '動画・音楽サブスク', amount: 1080, active: true }
     ],
     varExpenses: [
-      { id: 101, category: '食費', memo: '学食ランチ', amount: 550 },
-      { id: 102, category: '書籍・学用品', memo: '講義テキスト', amount: 2400 },
-      { id: 103, category: '交際費', memo: 'サークル飲み会', amount: 3500 },
-      { id: 104, category: '交通費', memo: '定期外移動', amount: 640 }
+      { id: 101, date: todayStr, category: '食費', memo: '学食ランチ', amount: 550 },
+      { id: 102, date: todayStr, category: '書籍・学用品', memo: '講義テキスト', amount: 2400 },
+      { id: 103, date: '', category: '交際費', memo: 'サークル飲み会', amount: 3500 },
+      { id: 104, date: '', category: '交通費', memo: '定期外移動', amount: 640 }
     ],
     formulas: STUDENT_FORMULA_PRESETS.map((preset, idx) => ({
       id: 201 + idx,
@@ -414,6 +459,7 @@ export function createStudentDefaultProfile() {
  * 社会人モード用の初期サンプルプロファイルを生成します。
  */
 export function createWorkerDefaultProfile() {
+  const todayStr = getTodayDateString();
   return {
     settings: {
       payday: 25,
@@ -440,10 +486,10 @@ export function createWorkerDefaultProfile() {
       { id: 1004, name: 'サブスク・ジム', amount: 3980, active: true }
     ],
     varExpenses: [
-      { id: 1101, category: '食費', memo: 'オフィスランチ', amount: 980 },
-      { id: 1102, category: '交際費', memo: '同僚と懇親会', amount: 4500 },
-      { id: 1103, category: '日用品・美容', memo: '日用品まとめ買い', amount: 2800 },
-      { id: 1104, category: '交通費', memo: '休日カフェ・移動', amount: 1200 }
+      { id: 1101, date: todayStr, category: '食費', memo: 'オフィスランチ', amount: 980 },
+      { id: 1102, date: '', category: '交際費', memo: '同僚と懇親会', amount: 4500 },
+      { id: 1103, date: '', category: '日用品・美容', memo: '日用品まとめ買い', amount: 2800 },
+      { id: 1104, date: '', category: '交通費', memo: '休日カフェ・移動', amount: 1200 }
     ],
     formulas: WORKER_FORMULA_PRESETS.map((preset, idx) => ({
       id: 1201 + idx,
@@ -505,6 +551,9 @@ export function createEmptyProfile(mode) {
     income: {
       wage: 1100,
       timeUnit: DEFAULT_SHIFT_TIME_UNIT,
+      enableNightBonus: true,
+      enableOvertimeBonus: true,
+      autoSyncYtdFromCalendar: false,
       allowance: 0,
       other: 0,
       wallLimit: DEFAULT_WALL_LIMIT,

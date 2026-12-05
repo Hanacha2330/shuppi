@@ -10,18 +10,20 @@
 import {
   isSettingsOpen,
   isGuideOpen,
+  isAuthModalOpen,
   setSettingsVisible,
   setGuideVisible,
+  setAuthModalVisible,
   renderInstallModalPlatform,
   setInstallModalVisible
-} from './modals.js?v=13';
+} from './modals.js?v=16';
 
 /**
  * オフライン動作のための Service Worker（sw.js）を登録します。
  */
 function registerServiceWorker() {
   if ('serviceWorker' in navigator && window.isSecureContext) {
-    navigator.serviceWorker.register('./sw.js?v=13', { scope: './', updateViaCache: 'none' }).catch(() => {
+    navigator.serviceWorker.register('./sw.js?v=16', { scope: './', updateViaCache: 'none' }).catch(() => {
       // 未対応環境や登録失敗時でもアプリ本体の利用は止めない
     });
   }
@@ -99,6 +101,7 @@ export function setupPWA() {
     const currentMode = document.body.dataset.mode;
     if (isSettingsOpen()) setSettingsVisible(false, currentMode);
     if (isGuideOpen()) setGuideVisible(false, currentMode);
+    if (isAuthModalOpen()) setAuthModalVisible(false);
 
     const env = detectInstallEnvironment();
     const defaultPlatform = env.platform === 'android' ? 'android' : 'ios';
@@ -137,6 +140,50 @@ export function setupPWA() {
   document.getElementById('install-modal')?.addEventListener('click', (event) => {
     if (event.target.id === 'install-modal') {
       closeInstallModal();
+    }
+  });
+
+  // 設定モーダル「最新版を確認して更新」：入力データを消さずにSWキャッシュのみ更新して再読み込み
+  const updateBtn = document.getElementById('btn-check-update');
+  const updateStatusEl = document.getElementById('update-status-msg');
+  updateBtn?.addEventListener('click', async () => {
+    if (!navigator.onLine) {
+      if (updateStatusEl) {
+        updateStatusEl.textContent = 'オフラインのため最新版を確認できません。';
+        updateStatusEl.classList.add('is-error');
+        updateStatusEl.hidden = false;
+      }
+      return;
+    }
+
+    updateBtn.disabled = true;
+    if (updateStatusEl) {
+      updateStatusEl.textContent = '最新バージョンを確認しています…';
+      updateStatusEl.classList.remove('is-error');
+      updateStatusEl.hidden = false;
+    }
+
+    try {
+      if ('serviceWorker' in navigator) {
+        const regs = await navigator.serviceWorker.getRegistrations();
+        await Promise.all(regs.map((reg) => reg.update().catch(() => {})));
+      }
+      if ('caches' in window) {
+        const cacheKeys = await caches.keys();
+        await Promise.all(cacheKeys.map((key) => caches.delete(key)));
+      }
+      if (updateStatusEl) {
+        updateStatusEl.textContent = 'キャッシュを更新しました。画面を再読み込みします…';
+      }
+      window.setTimeout(() => {
+        window.location.reload();
+      }, 250);
+    } catch {
+      updateBtn.disabled = false;
+      if (updateStatusEl) {
+        updateStatusEl.textContent = '更新確認に失敗しました。ページの再読み込みをお試しください。';
+        updateStatusEl.classList.add('is-error');
+      }
     }
   });
 

@@ -10,24 +10,28 @@
 import {
   APP_MODES,
   STORAGE_KEY,
+  THEME_STORAGE_KEY,
+  APP_THEMES,
   GUIDE_DISMISSED_KEYS,
   MAX_DAYS_IN_MONTH,
   MAX_HISTORY_ITEMS,
   SHIFT_TIME_UNITS,
   DEFAULT_SHIFT_TIME_UNIT,
   SHIFT_DEDUCTION_TYPES,
+  SHIFT_ADJUSTMENT_SIGNS,
   SHIFT_COLORS,
   getCurrentYearMonth,
   createDefaultData,
   createStudentDefaultProfile,
   createWorkerDefaultProfile
-} from './constants.js?v=13';
+} from './constants.js?v=16';
 import {
   isValidDateString,
   parseYearMonth,
   formatYearMonth,
-  normalizeShiftColor
-} from './shiftCalculator.js?v=13';
+  normalizeShiftColor,
+  normalizeHourlyWage
+} from './shiftCalculator.js?v=16';
 
 let lastGeneratedId = 0;
 
@@ -89,6 +93,7 @@ function normalizeProfileLists(raw, defaults) {
         .filter((item) => item && typeof item === 'object')
         .map((item) => ({
           id: resolveId(item.id),
+          date: isValidDateString(item.date) ? item.date : '',
           category: String(item.category || 'その他'),
           memo: String(item.memo || ''),
           amount: toFiniteNumber(item.amount, 0, 0)
@@ -220,6 +225,7 @@ function convertLegacyShiftsToCalendar(legacyShifts, shiftMonth) {
         startTime,
         endTime,
         breakMinutes,
+        hourlyWage: normalizeHourlyWage(item.hourlyWage),
         color: SHIFT_COLORS[shiftTemplates.length % SHIFT_COLORS.length]
       };
       templateMap.set(key, tpl);
@@ -239,6 +245,7 @@ function convertLegacyShiftsToCalendar(legacyShifts, shiftMonth) {
           startTime: tpl.startTime,
           endTime: tpl.endTime,
           breakMinutes: tpl.breakMinutes,
+          hourlyWage: tpl.hourlyWage,
           color: tpl.color
         });
       }
@@ -291,6 +298,7 @@ function normalizeStudentProfile(raw) {
               startTime,
               endTime,
               breakMinutes: Math.round(toFiniteNumber(item.breakMinutes, 0, 0, 720)),
+              hourlyWage: normalizeHourlyWage(item.hourlyWage),
               color: normalizeShiftColor(item.color)
             };
           })
@@ -311,6 +319,7 @@ function normalizeStudentProfile(raw) {
           startTime,
           endTime,
           breakMinutes: Math.round(toFiniteNumber(item.breakMinutes, 0, 0, 720)),
+          hourlyWage: normalizeHourlyWage(item.hourlyWage),
           color: normalizeShiftColor(item.color)
         };
       })
@@ -342,6 +351,9 @@ function normalizeStudentProfile(raw) {
       .map((item) => ({
         id: resolveId(item.id),
         name: String(item.name).trim(),
+        sign: item.sign === SHIFT_ADJUSTMENT_SIGNS.ALLOWANCE
+          ? SHIFT_ADJUSTMENT_SIGNS.ALLOWANCE
+          : SHIFT_ADJUSTMENT_SIGNS.DEDUCT,
         type: item.type === SHIFT_DEDUCTION_TYPES.PER_SHIFT
           ? SHIFT_DEDUCTION_TYPES.PER_SHIFT
           : SHIFT_DEDUCTION_TYPES.MONTHLY,
@@ -362,6 +374,9 @@ function normalizeStudentProfile(raw) {
     income: {
       wage: toFiniteNumber(rawIncome.wage, defaults.income.wage, 0),
       timeUnit,
+      enableNightBonus: rawIncome.enableNightBonus !== false,
+      enableOvertimeBonus: rawIncome.enableOvertimeBonus !== false,
+      autoSyncYtdFromCalendar: Boolean(rawIncome.autoSyncYtdFromCalendar),
       allowance: toFiniteNumber(rawIncome.allowance, defaults.income.allowance, 0),
       other: toFiniteNumber(rawIncome.other, defaults.income.other, 0),
       wallLimit: toFiniteNumber(rawIncome.wallLimit, defaults.income.wallLimit, 1),
@@ -391,6 +406,7 @@ export function upsertShiftTemplate(studentProfile, draft) {
   const startTime = normalizeTimeString(draft.startTime) || '09:00';
   const endTime = normalizeTimeString(draft.endTime) || '17:00';
   const breakMinutes = Math.max(0, Math.round(Number(draft.breakMinutes) || 0));
+  const hourlyWage = normalizeHourlyWage(draft.hourlyWage);
   const color = normalizeShiftColor(draft.color);
 
   const existing = studentProfile.shiftTemplates.find((tpl) => (
@@ -398,6 +414,7 @@ export function upsertShiftTemplate(studentProfile, draft) {
     && tpl.startTime === startTime
     && tpl.endTime === endTime
     && Number(tpl.breakMinutes) === breakMinutes
+    && normalizeHourlyWage(tpl.hourlyWage) === hourlyWage
   ));
 
   if (existing) {
@@ -411,6 +428,7 @@ export function upsertShiftTemplate(studentProfile, draft) {
     startTime,
     endTime,
     breakMinutes,
+    hourlyWage,
     color
   };
   studentProfile.shiftTemplates.push(created);
@@ -560,6 +578,34 @@ export function setGuideDismissed(mode, dismissed) {
     } else {
       localStorage.removeItem(key);
     }
+  } catch {
+    // 保存できない環境でも画面操作を止めない
+  }
+}
+
+/**
+ * 表示テーマ設定（light / dark / system）を読み込みます。
+ *
+ * @returns {string}
+ */
+export function loadThemePreference() {
+  try {
+    const raw = localStorage.getItem(THEME_STORAGE_KEY);
+    return Object.values(APP_THEMES).includes(raw) ? raw : APP_THEMES.LIGHT;
+  } catch {
+    return APP_THEMES.LIGHT;
+  }
+}
+
+/**
+ * 表示テーマ設定（light / dark / system）を localStorage に保存します。
+ *
+ * @param {string} theme
+ */
+export function saveThemePreference(theme) {
+  const safeTheme = Object.values(APP_THEMES).includes(theme) ? theme : APP_THEMES.LIGHT;
+  try {
+    localStorage.setItem(THEME_STORAGE_KEY, safeTheme);
   } catch {
     // 保存できない環境でも画面操作を止めない
   }

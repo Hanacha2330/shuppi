@@ -18,13 +18,13 @@
   <!-- iOS Safari は SVG 非対応かつ透過背景だと黒枠が出るため、不透明背景の180px PNGを指定 -->
   <link rel="apple-touch-icon" sizes="180x180" href="./icons/icon-180.png">
 
-  <link rel="stylesheet" href="./css/styles.css?v=13">
+  <link rel="stylesheet" href="./css/styles.css?v=16">
   <!-- type="module" により HTML の解析後に遅延実行され、import/export で分割管理できる -->
-  <script type="module" src="./js/app.js?v=13"></script>
+  <script type="module" src="./js/app.js?v=16"></script>
 </head>
-<body data-mode="student">
+<body data-mode="student" data-theme="light">
 
-  <!-- 上部固定ヘッダー：タイトル・バージョン・現在モード表示・使い方・設定・スマホ向けインストールボタン -->
+  <!-- 上部固定ヘッダー：タイトル・バージョン・現在モード表示・使い方・設定・アカウント・インストール -->
   <header>
     <div class="header-inner">
       <div class="app-brand">
@@ -32,11 +32,20 @@
           <span>Campus Wallet</span>
           <span id="header-mode-badge" class="mode-pill">学生モード</span>
         </div>
-        <div id="app-version" class="app-version num">version 1.2.2</div>
+        <div id="app-version" class="app-version num">version 1.4.0</div>
       </div>
       <div class="header-actions">
         <button type="button" id="btn-toggle-guide" class="btn-header btn-header-sub" aria-expanded="false" aria-controls="usage-guide">使い方</button>
         <button type="button" id="btn-open-settings" class="btn-header btn-header-primary" aria-expanded="false" aria-controls="settings-modal">設定</button>
+        <button type="button" id="btn-open-auth" class="btn-header btn-header-auth" aria-expanded="false" aria-controls="auth-modal">
+          <svg id="header-auth-guest-icon" class="header-auth-icon" viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+            <path d="M20 21v-2a4 4 0 0 0-4-4H8a4 4 0 0 0-4 4v2"></path>
+            <circle cx="12" cy="7" r="4"></circle>
+          </svg>
+          <img id="header-auth-avatar-img" class="header-auth-avatar" alt="" hidden>
+          <span id="header-auth-avatar-initial" class="header-auth-initial" aria-hidden="true" hidden>U</span>
+          <span id="header-auth-label" class="header-auth-label">ログイン</span>
+        </button>
         <!-- スマホブラウザ閲覧時は常に表示し、スタンドアロン（アプリ起動中）のみ hidden になる -->
         <button type="button" id="btn-install-app" class="btn-header btn-header-install" aria-expanded="false" aria-controls="install-modal" hidden>
           <svg viewBox="0 0 24 24" width="13" height="13" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
@@ -63,6 +72,16 @@
           <div class="hero-label">1日あたりの許容予算</div>
           <div id="daily-budget" class="hero-amount num">¥0</div>
           <div id="budget-status-text" class="hero-sub">計算中...</div>
+        </div>
+        <div class="today-spend-bar">
+          <div class="today-spend-item">
+            <span class="today-spend-label">今日使った額</span>
+            <span id="today-spent-val" class="today-spend-val num">¥0</span>
+          </div>
+          <div class="today-spend-item">
+            <span class="today-spend-label">今日あと使える額</span>
+            <span id="today-remain-val" class="today-spend-val num">¥0</span>
+          </div>
         </div>
         <div class="progress-track">
           <div id="budget-progress" class="progress-fill"></div>
@@ -153,15 +172,129 @@
       </div>
     </section>
 
+    <!-- ①-B シフト（学生モード専用ページ）：カレンダー入力・保存シフト選択・新規作成 -->
+    <section id="tab-shift" class="tab-section" data-only-mode="student">
+      <div class="card">
+        <div class="card-title">
+          <span>シフトカレンダー</span>
+          <div class="card-title-actions">
+            <span id="shift-total-badge" class="tag num">0日 / 0時間</span>
+            <button type="button" class="btn btn-sm" data-switch-tab="tab-income">時給・手当設定</button>
+          </div>
+        </div>
+
+        <div class="shift-page-summary">
+          <div>
+            <div id="shift-page-pay-label" class="wall-label-main">今月の給料見込み</div>
+            <div id="shift-page-meta" class="wall-note-sub num">0日出勤・実働 0時間 / 15分刻みで計算</div>
+          </div>
+          <span id="shift-page-pay-val" class="shift-page-summary-val num">¥0</span>
+        </div>
+
+        <div class="cal-toolbar">
+          <button type="button" id="btn-cal-prev" class="btn btn-sm" aria-label="前の月へ">‹ 前月</button>
+          <div id="cal-month-title" class="cal-month-title num">----年--月</div>
+          <div class="cal-nav-right">
+            <button type="button" id="btn-cal-today" class="btn btn-sm">今月</button>
+            <button type="button" id="btn-cal-next" class="btn btn-sm" aria-label="次の月へ">翌月 ›</button>
+          </div>
+        </div>
+
+        <!-- 保存済みシフトを選んで日付をポンポン押せるスタンプバー -->
+        <div id="shift-stamp-bar" class="stamp-bar" role="toolbar" aria-label="シフト入力モード切替"></div>
+        <p id="shift-stamp-hint" class="stamp-hint">日付をタップすると、下の編集エリアで保存済みシフトの選択や新規追加ができます。</p>
+
+        <!-- 7列の月間カレンダー -->
+        <div class="cal-weekdays" aria-hidden="true">
+          <span class="is-sun">日</span>
+          <span>月</span>
+          <span>火</span>
+          <span>水</span>
+          <span>木</span>
+          <span>金</span>
+          <span class="is-sat">土</span>
+        </div>
+        <div id="shift-calendar-grid" class="cal-grid"></div>
+      </div>
+
+      <!-- 選択日の編集・保存済みシフト選択・新規作成カード -->
+      <div id="selected-day-editor" class="card">
+        <div class="day-editor-header">
+          <span id="selected-day-label" class="day-editor-title num">--月--日 のシフト</span>
+          <span id="selected-day-pay" class="tag num">登録なし</span>
+        </div>
+        <div id="selected-day-list" class="day-shift-list"></div>
+
+        <div class="template-picker-wrap">
+          <div class="template-picker-title">保存したシフト内容から選ぶ（タップで反映）</div>
+          <div id="saved-shift-templates" class="template-list"></div>
+        </div>
+
+        <div class="new-shift-toggle-row">
+          <button type="button" id="btn-toggle-shift-form" class="btn btn-sm w-full" aria-expanded="false" aria-controls="shift-form">+ 新しいシフト内容を追加</button>
+        </div>
+
+        <form id="shift-form" class="shift-form-box" hidden>
+          <div class="form-row">
+            <div class="flex-2">
+              <label for="shift-label">シフト名</label>
+              <input type="text" id="shift-label" placeholder="例: 早番・深夜・臨時バイト">
+            </div>
+            <div class="w-110">
+              <label for="shift-color">ラベル色</label>
+              <select id="shift-color">
+                <option value="navy">ネイビー</option>
+                <option value="teal">ティール</option>
+                <option value="sky">スカイ</option>
+                <option value="amber">オレンジ</option>
+                <option value="rose">ローズ</option>
+              </select>
+            </div>
+          </div>
+          <div class="form-row">
+            <div class="flex-1">
+              <label for="shift-start">開始時刻</label>
+              <input type="time" id="shift-start" value="17:00" required>
+            </div>
+            <div class="flex-1">
+              <label for="shift-end">終了時刻</label>
+              <input type="time" id="shift-end" value="21:30" required>
+            </div>
+          </div>
+          <div class="form-row">
+            <div class="flex-1">
+              <label for="shift-break">休憩時間（分）</label>
+              <input type="number" id="shift-break" min="0" max="720" step="5" value="0" inputmode="numeric">
+            </div>
+            <div class="flex-1">
+              <label for="shift-custom-wage">個別時給（任意/円）</label>
+              <input type="number" id="shift-custom-wage" min="1" step="10" inputmode="numeric" placeholder="空欄=基本時給">
+            </div>
+          </div>
+          <label class="shift-save-check">
+            <input type="checkbox" id="shift-save-template" checked>
+            <span>このシフト内容を保存する（次回も選択可能にする）</span>
+          </label>
+          <div class="form-row mb-0 mt-8">
+            <button type="submit" class="btn btn-primary flex-2">この日に追加</button>
+            <button type="button" id="btn-save-template-only" class="btn flex-1">内容だけ保存</button>
+          </div>
+        </form>
+      </div>
+    </section>
+
     <!-- ② 収入・扶養 / 控除：モードに応じて表示内容を完全に分離 -->
     <section id="tab-income" class="tab-section">
-      <!-- 学生向け表示：カレンダー型バイトシフト・分刻み計算・差し引き＋仕送り＋扶養の壁 -->
+      <!-- 学生向け表示：時給・割増・手当/差し引き＋仕送り＋扶養の壁 -->
       <div id="income-student-view" data-only-mode="student">
         <div class="card">
-          <div class="card-title">バイト時給・カレンダーシフト</div>
-          <div class="form-row mb-0">
+          <div class="card-title">
+            <span>バイト時給・割増・手当設定</span>
+            <button type="button" class="btn btn-sm" data-switch-tab="tab-shift">カレンダーで入力</button>
+          </div>
+          <div class="form-row">
             <div class="flex-1">
-              <label for="inc-wage">バイト時給（円）</label>
+              <label for="inc-wage">基本時給（円）</label>
               <input type="number" id="inc-wage" min="0" step="10" inputmode="numeric">
             </div>
             <div class="flex-1">
@@ -177,120 +310,46 @@
             </div>
           </div>
 
-          <div class="sub-section">
-            <div class="sub-section-title">
-              <span>シフトカレンダー</span>
-              <span id="shift-total-badge" class="tag num">0日 / 0時間</span>
-            </div>
-
-            <div class="cal-toolbar">
-              <button type="button" id="btn-cal-prev" class="btn btn-sm" aria-label="前の月へ">‹ 前月</button>
-              <div id="cal-month-title" class="cal-month-title num">----年--月</div>
-              <div class="cal-nav-right">
-                <button type="button" id="btn-cal-today" class="btn btn-sm">今月</button>
-                <button type="button" id="btn-cal-next" class="btn btn-sm" aria-label="次の月へ">翌月 ›</button>
-              </div>
-            </div>
-
-            <!-- 保存済みシフトを選んで日付をポンポン押せるスタンプバー -->
-            <div id="shift-stamp-bar" class="stamp-bar" role="toolbar" aria-label="シフト入力モード切替"></div>
-            <p id="shift-stamp-hint" class="stamp-hint">日付をタップすると、下の編集エリアで保存済みシフトの選択や新規追加ができます。</p>
-
-            <!-- 7列の月間カレンダー -->
-            <div class="cal-weekdays" aria-hidden="true">
-              <span class="is-sun">日</span>
-              <span>月</span>
-              <span>火</span>
-              <span>水</span>
-              <span>木</span>
-              <span>金</span>
-              <span class="is-sat">土</span>
-            </div>
-            <div id="shift-calendar-grid" class="cal-grid"></div>
-
-            <!-- 選択日の編集・保存済みシフト選択・新規作成パネル -->
-            <div id="selected-day-editor" class="day-editor-box">
-              <div class="day-editor-header">
-                <span id="selected-day-label" class="day-editor-title num">--月--日 のシフト</span>
-                <span id="selected-day-pay" class="tag num">登録なし</span>
-              </div>
-              <div id="selected-day-list" class="day-shift-list"></div>
-
-              <div class="template-picker-wrap">
-                <div class="template-picker-title">保存したシフト内容から選ぶ（タップで反映）</div>
-                <div id="saved-shift-templates" class="template-list"></div>
-              </div>
-
-              <div class="new-shift-toggle-row">
-                <button type="button" id="btn-toggle-shift-form" class="btn btn-sm w-full" aria-expanded="false" aria-controls="shift-form">+ 新しいシフト内容を追加</button>
-              </div>
-
-              <form id="shift-form" class="shift-form-box" hidden>
-                <div class="form-row">
-                  <div class="flex-2">
-                    <label for="shift-label">シフト名</label>
-                    <input type="text" id="shift-label" placeholder="例: 早番・深夜・臨時バイト">
-                  </div>
-                  <div class="w-110">
-                    <label for="shift-color">ラベル色</label>
-                    <select id="shift-color">
-                      <option value="navy">ネイビー</option>
-                      <option value="teal">ティール</option>
-                      <option value="sky">スカイ</option>
-                      <option value="amber">オレンジ</option>
-                      <option value="rose">ローズ</option>
-                    </select>
-                  </div>
-                </div>
-                <div class="form-row">
-                  <div class="flex-1">
-                    <label for="shift-start">開始時刻</label>
-                    <input type="time" id="shift-start" value="17:00" required>
-                  </div>
-                  <div class="flex-1">
-                    <label for="shift-end">終了時刻</label>
-                    <input type="time" id="shift-end" value="21:30" required>
-                  </div>
-                  <div class="w-100">
-                    <label for="shift-break">休憩(分)</label>
-                    <input type="number" id="shift-break" min="0" max="720" step="5" value="0" inputmode="numeric">
-                  </div>
-                </div>
-                <label class="shift-save-check">
-                  <input type="checkbox" id="shift-save-template" checked>
-                  <span>このシフト内容を保存する（次回も選択可能にする）</span>
-                </label>
-                <div class="form-row mb-0 mt-8">
-                  <button type="submit" class="btn btn-primary flex-2">この日に追加</button>
-                  <button type="button" id="btn-save-template-only" class="btn flex-1">内容だけ保存</button>
-                </div>
-              </form>
-            </div>
+          <div class="bonus-checks-row">
+            <label class="bonus-check-label">
+              <input type="checkbox" id="inc-night-bonus" checked>
+              <span>深夜割増（22〜5時 +25%）</span>
+            </label>
+            <label class="bonus-check-label">
+              <input type="checkbox" id="inc-overtime-bonus" checked>
+              <span>残業割増（1日8h超 +25%）</span>
+            </label>
           </div>
 
           <div class="sub-section">
             <div class="sub-section-title">
-              <span>まかない・交通費などの差し引き</span>
-              <span id="shift-deduction-badge" class="tag num">-¥0</span>
+              <span>手当（＋）・まかない/交通費の差し引き（−）</span>
+              <span id="shift-deduction-badge" class="tag num">¥0</span>
             </div>
             <div id="shift-deduction-list"></div>
             <form id="shift-deduction-form" class="shift-form-box">
               <div class="form-row">
                 <div class="flex-2">
-                  <label for="deduct-name">差し引き項目</label>
-                  <input type="text" id="deduct-name" placeholder="例: まかない代・交通費">
+                  <label for="deduct-name">項目名</label>
+                  <input type="text" id="deduct-name" placeholder="例: まかない代・交通費支給">
                 </div>
                 <div class="w-120">
-                  <label for="deduct-type">計算単位</label>
-                  <select id="deduct-type">
-                    <option value="per_shift">1出勤ごと</option>
-                    <option value="monthly">月額固定</option>
+                  <label for="deduct-sign">区分</label>
+                  <select id="deduct-sign">
+                    <option value="deduct">差し引き（−）</option>
+                    <option value="allowance">支給・手当（＋）</option>
                   </select>
                 </div>
               </div>
               <div class="form-row mb-0">
+                <div class="w-120">
+                  <select id="deduct-type" aria-label="計算単位">
+                    <option value="per_shift">1出勤ごと</option>
+                    <option value="monthly">月額固定</option>
+                  </select>
+                </div>
                 <div class="flex-1">
-                  <input type="number" id="deduct-amount" min="1" inputmode="numeric" aria-label="差し引く金額（円）" placeholder="差し引く金額（円）">
+                  <input type="number" id="deduct-amount" min="1" inputmode="numeric" aria-label="金額（円）" placeholder="金額（円）">
                 </div>
                 <button type="submit" class="btn btn-primary">追加</button>
               </div>
@@ -302,8 +361,12 @@
               <span>シフト支給合計</span>
               <span id="shift-gross-total" class="num">¥0</span>
             </div>
+            <div id="shift-allowance-row" class="shift-breakdown-row" hidden>
+              <span>支給・手当合計（＋）</span>
+              <span id="shift-allowance-total" class="num text-status-safe">+¥0</span>
+            </div>
             <div class="shift-breakdown-row">
-              <span>差し引き合計（まかない・交通費等）</span>
+              <span>差し引き合計（−）</span>
               <span id="shift-deduction-total" class="num">-¥0</span>
             </div>
           </div>
@@ -351,6 +414,16 @@
           <div class="form-group">
             <label for="ytd-income">先月までの今年の累計バイト収入（円）</label>
             <input type="number" id="ytd-income" min="0" step="1000" inputmode="numeric">
+            <div class="wall-sync-box">
+              <div id="wall-cal-sync-note" class="wall-note-sub num">今年のカレンダー登録分：¥0</div>
+              <div class="wall-sync-actions">
+                <button type="button" id="btn-sync-ytd-from-calendar" class="btn btn-sm">カレンダーから累計を取り込む</button>
+                <label class="shift-save-check">
+                  <input type="checkbox" id="toggle-auto-ytd-sync">
+                  <span>常にカレンダーの前月までと自動連動</span>
+                </label>
+              </div>
+            </div>
           </div>
 
           <div class="progress-track">
@@ -514,17 +587,24 @@
         </div>
         <div id="category-bars" class="mb-14"></div>
 
-        <form id="var-expense-form" class="form-row mb-0">
-          <select id="new-var-cat" class="w-110" data-rendered-mode="student" aria-label="変動費カテゴリ">
-            <option value="食費">食費</option>
-            <option value="交際費">交際費</option>
-            <option value="書籍・学用品">書籍・学用品</option>
-            <option value="交通費">交通費</option>
-            <option value="その他">その他</option>
-          </select>
-          <input type="text" id="new-var-memo" placeholder="メモ（任意）">
-          <input type="number" id="new-var-amount" class="w-100" min="1" inputmode="numeric" placeholder="金額">
-          <button type="submit" class="btn btn-primary">追加</button>
+        <form id="var-expense-form" class="shift-form-box mt-0">
+          <div class="form-row">
+            <div class="flex-1">
+              <input type="date" id="new-var-date" aria-label="支出日">
+            </div>
+            <select id="new-var-cat" class="flex-1" data-rendered-mode="student" aria-label="変動費カテゴリ">
+              <option value="食費">食費</option>
+              <option value="交際費">交際費</option>
+              <option value="書籍・学用品">書籍・学用品</option>
+              <option value="交通費">交通費</option>
+              <option value="その他">その他</option>
+            </select>
+          </div>
+          <div class="form-row mb-0">
+            <input type="text" id="new-var-memo" class="flex-2" placeholder="メモ（任意）">
+            <input type="number" id="new-var-amount" class="w-100" min="1" inputmode="numeric" placeholder="金額">
+            <button type="submit" class="btn btn-primary">追加</button>
+          </div>
         </form>
         <div id="var-list" class="mt-8"></div>
       </div>
@@ -534,6 +614,7 @@
           <span>月次収支の履歴（スナップショット）</span>
           <button type="button" id="btn-record-history" class="btn btn-sm">今月を記録</button>
         </div>
+        <div id="history-chart" class="history-chart" hidden></div>
         <div id="history-list"></div>
       </div>
     </section>
@@ -595,10 +676,11 @@
 
   </main>
 
-  <!-- 下部固定タブバー -->
+  <!-- 下部固定タブバー（学生モード時は5タブ・社会人モード時はシフト非表示で4タブ） -->
   <nav class="tab-bar" aria-label="メインナビゲーション">
     <div class="tab-bar-inner" role="tablist">
       <button type="button" class="tab-btn active" role="tab" aria-selected="true" data-target="tab-dashboard">ホーム</button>
+      <button type="button" id="tab-btn-shift" class="tab-btn" role="tab" aria-selected="false" data-target="tab-shift" data-only-mode="student">シフト</button>
       <button type="button" id="tab-btn-income" class="tab-btn" role="tab" aria-selected="false" data-target="tab-income">収入・扶養</button>
       <button type="button" class="tab-btn" role="tab" aria-selected="false" data-target="tab-expense">出費管理</button>
       <button type="button" class="tab-btn" role="tab" aria-selected="false" data-target="tab-formula">計算式</button>
@@ -611,6 +693,25 @@
       <div class="modal-header">
         <h2 id="settings-modal-title" class="modal-title">設定</h2>
         <button type="button" id="btn-close-settings" class="modal-close-btn" aria-label="設定を閉じる">×</button>
+      </div>
+
+      <div class="settings-section">
+        <div class="settings-section-label">アカウント</div>
+        <div id="settings-account-card" class="settings-account-card">
+          <div class="account-avatar-wrap" aria-hidden="true">
+            <svg id="settings-auth-guest-icon" class="account-guest-svg" viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+              <path d="M20 21v-2a4 4 0 0 0-4-4H8a4 4 0 0 0-4 4v2"></path>
+              <circle cx="12" cy="7" r="4"></circle>
+            </svg>
+            <img id="settings-auth-avatar-img" class="account-avatar-img" alt="" hidden>
+            <span id="settings-auth-avatar-initial" class="account-avatar-initial" hidden>U</span>
+          </div>
+          <div class="account-summary-body">
+            <div id="settings-auth-name" class="account-summary-name">ゲスト利用中</div>
+            <div id="settings-auth-sub" class="account-summary-sub">ログインなしで利用中（データはこの端末に保存）</div>
+          </div>
+          <button type="button" id="btn-settings-open-auth" class="btn btn-sm">ログイン</button>
+        </div>
       </div>
 
       <div class="settings-section">
@@ -661,6 +762,15 @@
       </div>
 
       <div class="settings-section">
+        <div class="settings-section-label">外観テーマ（ダークモード）</div>
+        <div id="theme-selector" class="theme-segmented" role="radiogroup" aria-label="外観テーマ選択">
+          <button type="button" class="theme-btn active" role="radio" aria-checked="true" data-theme="light">ライト</button>
+          <button type="button" class="theme-btn" role="radio" aria-checked="false" data-theme="dark">ダーク</button>
+          <button type="button" class="theme-btn" role="radio" aria-checked="false" data-theme="system">端末連動</button>
+        </div>
+      </div>
+
+      <div class="settings-section">
         <div class="settings-section-label">案内ページの表示</div>
         <label class="settings-toggle-row">
           <input type="checkbox" id="toggle-mode-guide">
@@ -671,6 +781,15 @@
       <div id="settings-install-section" class="settings-section">
         <div class="settings-section-label">ホーム画面へアプリ追加（iPhone / Android）</div>
         <button type="button" id="btn-settings-install" class="btn btn-install-outline w-full">ホーム画面に追加・インストール方法を見る</button>
+      </div>
+
+      <div class="settings-section">
+        <div class="settings-section-label">
+          <span>アプリの更新確認</span>
+          <span id="settings-version-label" class="tag num">現在 version 1.4.0</span>
+        </div>
+        <button type="button" id="btn-check-update" class="btn w-full">最新版を確認して更新</button>
+        <p id="update-status-msg" class="backup-msg" hidden></p>
       </div>
 
       <button type="button" id="btn-done-settings" class="btn w-full">閉じる</button>
@@ -691,15 +810,19 @@
       <ol id="usage-guide-steps" class="guide-steps">
         <li class="guide-step">
           <span class="guide-step-num num">1</span>
-          <span><strong>ホーム</strong>：目標貯金額と残り日数から「今日使えるお金」を日割り計算。クイック出費メモですぐに支出を記録できます。</span>
+          <span><strong>ホーム</strong>：目標貯金額と残り日数から「今日使えるお金」を日割り計算。今日使った額の確認やクイック出費メモも使えます。</span>
         </li>
         <li class="guide-step">
           <span class="guide-step-num num">2</span>
-          <span><strong>収入・扶養</strong>：カレンダーの日付やスタンプでシフトを登録でき、保存したシフト内容を次回もワンタップで選べます。分刻み計算や差し引き（まかない・交通費）にも対応。</span>
+          <span><strong>シフト</strong>：カレンダーの日付やスタンプでシフトを登録でき、保存したシフト内容を次回もワンタップで選択・編集できます。</span>
         </li>
         <li class="guide-step">
           <span class="guide-step-num num">3</span>
-          <span><strong>出費・計算式</strong>：固定費や変動費の管理に加え、「旅行代まであと何時間？」など自由な計算式を作成できます。</span>
+          <span><strong>収入・扶養</strong>：基本時給・何分刻み・深夜/残業割増・手当/差し引きを設定し、103万〜150万円の扶養の壁を自動逆算します。</span>
+        </li>
+        <li class="guide-step">
+          <span class="guide-step-num num">4</span>
+          <span><strong>出費・計算式</strong>：固定費・変動費・月次グラフの管理に加え、「旅行代まであと何時間？」など自由な計算式を作成できます。</span>
         </li>
       </ol>
       <p id="usage-guide-note" class="guide-note">※右上の「設定」から社会人モードへ切替、「使い方」からいつでも見直せます</p>
@@ -764,6 +887,206 @@
       </div>
 
       <button type="button" id="btn-done-install" class="btn btn-primary w-full mt-12">閉じる</button>
+    </div>
+  </div>
+
+  <!-- 共通編集モーダル：固定費・変動費・保存済みシフトの編集 -->
+  <div id="edit-modal" class="modal-overlay" role="dialog" aria-modal="true" aria-labelledby="edit-modal-title" hidden>
+    <div class="modal-dialog edit-dialog">
+      <div class="modal-header">
+        <h2 id="edit-modal-title" class="modal-title">項目の編集</h2>
+        <button type="button" id="btn-close-edit" class="modal-close-btn" aria-label="編集を閉じる">×</button>
+      </div>
+
+      <form id="edit-item-form">
+        <!-- 固定費の編集欄 -->
+        <div id="edit-fields-fixed" hidden>
+          <div class="form-group">
+            <label for="edit-fixed-name">項目名</label>
+            <input type="text" id="edit-fixed-name">
+          </div>
+          <div class="form-group">
+            <label for="edit-fixed-amount">金額（円）</label>
+            <input type="number" id="edit-fixed-amount" min="1" inputmode="numeric">
+          </div>
+        </div>
+
+        <!-- 変動費の編集欄 -->
+        <div id="edit-fields-var" hidden>
+          <div class="form-row">
+            <div class="flex-1">
+              <label for="edit-var-date">日付</label>
+              <input type="date" id="edit-var-date">
+            </div>
+            <div class="flex-1">
+              <label for="edit-var-cat">カテゴリ</label>
+              <select id="edit-var-cat" data-rendered-mode="student">
+                <option value="食費">食費</option>
+                <option value="交際費">交際費</option>
+                <option value="書籍・学用品">書籍・学用品</option>
+                <option value="交通費">交通費</option>
+                <option value="その他">その他</option>
+              </select>
+            </div>
+          </div>
+          <div class="form-group">
+            <label for="edit-var-memo">メモ</label>
+            <input type="text" id="edit-var-memo" placeholder="メモ（任意）">
+          </div>
+          <div class="form-group">
+            <label for="edit-var-amount">金額（円）</label>
+            <input type="number" id="edit-var-amount" min="1" inputmode="numeric">
+          </div>
+        </div>
+
+        <!-- 保存済みシフトの編集欄 -->
+        <div id="edit-fields-template" hidden>
+          <div class="form-row">
+            <div class="flex-2">
+              <label for="edit-tpl-label">シフト名</label>
+              <input type="text" id="edit-tpl-label">
+            </div>
+            <div class="w-110">
+              <label for="edit-tpl-color">ラベル色</label>
+              <select id="edit-tpl-color">
+                <option value="navy">ネイビー</option>
+                <option value="teal">ティール</option>
+                <option value="sky">スカイ</option>
+                <option value="amber">オレンジ</option>
+                <option value="rose">ローズ</option>
+              </select>
+            </div>
+          </div>
+          <div class="form-row">
+            <div class="flex-1">
+              <label for="edit-tpl-start">開始時刻</label>
+              <input type="time" id="edit-tpl-start">
+            </div>
+            <div class="flex-1">
+              <label for="edit-tpl-end">終了時刻</label>
+              <input type="time" id="edit-tpl-end">
+            </div>
+          </div>
+          <div class="form-row">
+            <div class="flex-1">
+              <label for="edit-tpl-break">休憩時間（分）</label>
+              <input type="number" id="edit-tpl-break" min="0" max="720" step="5" inputmode="numeric">
+            </div>
+            <div class="flex-1">
+              <label for="edit-tpl-wage">個別時給（任意/円）</label>
+              <input type="number" id="edit-tpl-wage" min="1" step="10" inputmode="numeric" placeholder="空欄=基本時給">
+            </div>
+          </div>
+          <label class="shift-save-check mb-8">
+            <input type="checkbox" id="edit-tpl-sync-month" checked>
+            <span>表示中のカレンダーに反映済みの同シフトも更新する</span>
+          </label>
+        </div>
+
+        <div class="form-row mb-0 mt-12">
+          <button type="button" id="btn-cancel-edit" class="btn flex-1">キャンセル</button>
+          <button type="submit" class="btn btn-primary flex-2">変更を保存</button>
+        </div>
+      </form>
+    </div>
+  </div>
+
+  <!-- ログイン / マイアカウントモーダル（Google・メール認証 ＋ ゲスト継続対応） -->
+  <div id="auth-modal" class="modal-overlay" role="dialog" aria-modal="true" aria-labelledby="auth-modal-title" hidden>
+    <div class="modal-dialog auth-dialog">
+      <div class="modal-header">
+        <h2 id="auth-modal-title" class="modal-title">ログイン / 新規登録</h2>
+        <button type="button" id="btn-close-auth" class="modal-close-btn" aria-label="アカウント画面を閉じる">×</button>
+      </div>
+
+      <div id="auth-config-notice" class="auth-config-notice" hidden>
+        <strong>Firebase 設定前の状態です</strong>
+        <p>Google・メールログインを有効にするには、Firebase 管理画面の Web アプリ設定を <code>js/firebaseConfig.js</code> に貼り付けてください（ゲスト利用はそのまま使えます）。</p>
+      </div>
+
+      <p id="auth-feedback-msg" class="auth-feedback" role="status" aria-live="polite" hidden></p>
+
+      <!-- 未ログイン時（ゲスト）ビュー -->
+      <div id="auth-view-guest">
+        <button type="button" id="btn-auth-google" class="auth-google-btn">
+          <svg class="auth-google-icon" viewBox="0 0 24 24" width="18" height="18" aria-hidden="true">
+            <path fill="#4285F4" d="M23.745 12.27c0-.7-.06-1.4-.19-2.07H12v4.51h6.6c-.29 1.52-1.14 2.82-2.4 3.68v3.05h3.88c2.27-2.09 3.665-5.17 3.665-9.17z"></path>
+            <path fill="#34A853" d="M12 24c3.24 0 5.95-1.08 7.93-2.91l-3.88-3.05c-1.08.72-2.45 1.16-4.05 1.16-3.12 0-5.77-2.11-6.72-4.96H1.29v3.14C3.26 21.3 7.31 24 12 24z"></path>
+            <path fill="#FBBC05" d="M5.28 14.24c-.24-.72-.38-1.49-.38-2.24s.14-1.52.38-2.24V6.62H1.29C.47 8.24 0 10.06 0 12s.47 3.76 1.29 5.38l3.99-3.14z"></path>
+            <path fill="#EA4335" d="M12 4.75c1.77 0 3.35.61 4.6 1.8l3.42-3.42C17.95 1.19 15.24 0 12 0 7.31 0 3.26 2.7 1.29 6.62l3.99 3.14c.95-2.85 3.6-4.96 6.72-4.96z"></path>
+          </svg>
+          <span>Google でログイン</span>
+        </button>
+
+        <div class="auth-divider"><span>またはメールアドレスで</span></div>
+
+        <div class="auth-tabs" role="tablist" aria-label="認証方法の切り替え">
+          <button type="button" id="auth-tab-signin" class="auth-tab-btn active" role="tab" aria-selected="true" aria-controls="auth-signin-form">ログイン</button>
+          <button type="button" id="auth-tab-signup" class="auth-tab-btn" role="tab" aria-selected="false" aria-controls="auth-signup-form">新規登録</button>
+        </div>
+
+        <form id="auth-signin-form" role="tabpanel" aria-labelledby="auth-tab-signin">
+          <div class="form-group">
+            <label for="auth-signin-email">メールアドレス</label>
+            <input type="email" id="auth-signin-email" autocomplete="email" placeholder="example@mail.com" required>
+          </div>
+          <div class="form-group">
+            <label for="auth-signin-password">パスワード</label>
+            <input type="password" id="auth-signin-password" autocomplete="current-password" placeholder="6文字以上のパスワード" required>
+          </div>
+          <button type="submit" id="btn-auth-signin-submit" class="btn btn-primary w-full">メールでログイン</button>
+          <div class="auth-link-row">
+            <button type="button" id="btn-auth-reset-password" class="auth-link-btn">パスワードをお忘れですか？（再設定メール送信）</button>
+          </div>
+        </form>
+
+        <form id="auth-signup-form" role="tabpanel" aria-labelledby="auth-tab-signup" hidden>
+          <div class="form-group">
+            <label for="auth-signup-name">表示名（ニックネーム・任意）</label>
+            <input type="text" id="auth-signup-name" autocomplete="nickname" maxlength="32" placeholder="例: はな">
+          </div>
+          <div class="form-group">
+            <label for="auth-signup-email">メールアドレス</label>
+            <input type="email" id="auth-signup-email" autocomplete="email" placeholder="example@mail.com" required>
+          </div>
+          <div class="form-group">
+            <label for="auth-signup-password">パスワード（6文字以上）</label>
+            <input type="password" id="auth-signup-password" autocomplete="new-password" minlength="6" placeholder="6文字以上" required>
+          </div>
+          <div class="form-group">
+            <label for="auth-signup-password-confirm">パスワード（確認用）</label>
+            <input type="password" id="auth-signup-password-confirm" autocomplete="new-password" minlength="6" placeholder="もう一度入力" required>
+          </div>
+          <button type="submit" id="btn-auth-signup-submit" class="btn btn-primary w-full">アカウントを作成してログイン</button>
+        </form>
+
+        <button type="button" id="btn-auth-continue-guest" class="btn w-full auth-guest-btn">ログインせずゲストのまま使う</button>
+      </div>
+
+      <!-- ログイン済み（マイアカウント）ビュー -->
+      <div id="auth-view-account" hidden>
+        <div class="account-profile-card">
+          <div class="account-avatar-lg" aria-hidden="true">
+            <img id="account-avatar-img" class="account-avatar-img" alt="" hidden>
+            <span id="account-avatar-initial" class="account-avatar-initial">U</span>
+          </div>
+          <div class="account-profile-meta">
+            <div id="account-display-name" class="account-profile-name">アカウントユーザー</div>
+            <div id="account-email" class="account-profile-email">example@mail.com</div>
+            <span id="account-provider-badge" class="account-provider-pill">Googleアカウント連携</span>
+          </div>
+        </div>
+
+        <div class="account-storage-box">
+          <strong>データ保存について</strong>
+          <p>現在の収支・シフトデータは外部サーバーには送信されず、この端末のブラウザ内（localStorage）に安全に保存されています。</p>
+        </div>
+
+        <div class="account-actions">
+          <button type="button" id="btn-auth-signout" class="btn btn-danger-outline w-full">ログアウト（ゲスト利用に戻る）</button>
+          <button type="button" id="btn-auth-done" class="btn btn-primary w-full">閉じる</button>
+        </div>
+      </div>
     </div>
   </div>
 

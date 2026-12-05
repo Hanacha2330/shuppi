@@ -10,10 +10,14 @@ import {
   SHIFT_TIME_UNITS,
   DEFAULT_SHIFT_TIME_UNIT,
   SHIFT_DEDUCTION_TYPES,
+  SHIFT_ADJUSTMENT_SIGNS,
+  NIGHT_BONUS_RATE,
+  OVERTIME_THRESHOLD_MINUTES,
+  OVERTIME_BONUS_RATE,
   SHIFT_COLORS,
   WEEKDAY_LABELS_JA,
   getCurrentYearMonth
-} from './constants.js?v=13';
+} from './constants.js?v=16';
 
 const MINUTES_PER_DAY = 24 * 60;
 
@@ -181,6 +185,18 @@ export function getDefaultSelectedDateForMonth(ymStr, today = new Date()) {
 }
 
 /**
+ * 個別時給の入力値を正規化します（0以下や未指定は null＝基本時給を使う）。
+ *
+ * @param {unknown} value
+ * @returns {number|null}
+ */
+export function normalizeHourlyWage(value) {
+  if (value === null || value === undefined || value === '') return null;
+  const num = Number(value);
+  return Number.isFinite(num) && num > 0 ? Math.round(num) : null;
+}
+
+/**
  * カレンダー上のシフトが指定テンプレートと一致するか（または同じ勤務内容か）を判定します。
  *
  * @param {object} calShift
@@ -196,22 +212,54 @@ export function matchesShiftTemplate(calShift, template) {
       && calShift.startTime === template.startTime
       && calShift.endTime === template.endTime
       && Number(calShift.breakMinutes) === Number(template.breakMinutes)
+      && normalizeHourlyWage(calShift.hourlyWage) === normalizeHourlyWage(template.hourlyWage)
     )
   );
 }
 
 /**
+ * 勤務区間 [startMin, startMin + spanMinutes) と深夜帯（22:00〜翌5:00）の重複分数を算出し、
+ * 昼間時間帯から優先して休憩を消化した後の実働深夜分数を返します。
+ */
+function calcNightWorkedMinutes(startMin, spanMinutes, breakMinutes) {
+  if (startMin === null || spanMinutes <= 0) return 0;
+
+  const workEnd = startMin + spanMinutes;
+  const nightWindows = [
+    [0, 300],      // 当日 00:00〜05:00
+    [1320, 1740],  // 当日 22:00〜翌 05:00
+    [2760, 2880]   // 翌 22:00〜翌 24:00
+  ];
+
+  let rawNightSpan = 0;
+  nightWindows.forEach(([winStart, winEnd]) => {
+    const overlap = Math.min(workEnd, winEnd) - Math.max(startMin, winStart);
+    if (overlap > 0) {
+      rawNightSpan += overlap;
+    }
+  });
+
+  const daySpan = Math.max(0, spanMinutes - rawNightSpan);
+  const nightBreak = Math.max(0, breakMinutes - daySpan);
+  return Math.max(0, rawNightSpan - nightBreak);
+}
+
+/**
  * 1回分のシフト（カレンダーの1勤務または保存済みテンプレート）について、
- * 実働時間・分刻み切り捨て・支給見込み額を計算します。
- * 終了時刻が開始時刻より前の場合は日付をまたぐ深夜シフト（例: 22:00〜01:00）として扱います。
+ * 個別時給・分刻み切り捨て・深夜25%割増・8時間超25%残業割増を含めた支給見込み額を計算します。
  *
  * @param {object} shift
- * @param {number} wage
+ * @param {number} baseWage
  * @param {number} timeUnit
+ * @param {object} [options]
  * @returns {object}
  */
-export function calcSingleShift(shift, wage, timeUnit) {
-  const safeWage = Math.max(0, Number(wage) || 0);
+export function calcSingleShift(shift, baseWage, timeUnit, options = {}) {
+  const { enableNightBonus = true, enableOvertimeBonus = true } = options;
+  const customWage = normalizeHourlyWage(shift?.hourlyWage);
+  const isCustomWage = customWage !== null;
+  const effectiveWage = isCustomWage ? customWage : Math.max(0, Number(baseWage) || 0);
+
   const safeUnit = normalizeTimeUnit(timeUnit);
   const startMin = parseTimeToMinutes(shift?.startTime);
   const endMin = parseTimeToMinutes(shift?.endTime);
@@ -228,7 +276,21 @@ export function calcSingleShift(shift, wage, timeUnit) {
   const actualMinutes = Math.max(0, spanMinutes - breakMinutes);
   const payableMinutes = Math.floor(actualMinutes / safeUnit) * safeUnit;
   const cutMinutes = actualMinutes - payableMinutes;
-  const pay = Math.round((safeWage * payableMinutes) / 60);
+
+  const rawNightWorked = enableNightBonus
+    ? calcNightWorkedMinutes(startMin, spanMinutes, breakMinutes)
+    : 0;
+  const nightMinutes = enableNightBonus
+    ? Math.min(payableMinutes, Math.floor(rawNightWorked / safeUnit) * safeUnit)
+    : 0;
+  const overtimeMinutes = enableOvertimeBonus
+    ? Math.max(0, payableMinutes - OVERTIME_THRESHOLD_MINUTES)
+    : 0;
+
+  const basePay = Math.round((effectiveWage * payableMinutes) / 60);
+  const nightBonusPay = Math.round((effectiveWage * NIGHT_BONUS_RATE * nightMinutes) / 60);
+  const overtimeBonusPay = Math.round((effectiveWage * OVERTIME_BONUS_RATE * overtimeMinutes) / 60);
+  const pay = basePay + nightBonusPay + overtimeBonusPay;
 
   return {
     id: shift?.id,
@@ -238,10 +300,18 @@ export function calcSingleShift(shift, wage, timeUnit) {
     startTime: String(shift?.startTime || '00:00'),
     endTime: String(shift?.endTime || '00:00'),
     breakMinutes,
+    hourlyWage: customWage,
+    effectiveWage,
+    isCustomWage,
     color: normalizeShiftColor(shift?.color),
     actualMinutes,
     payableMinutes,
     cutMinutes,
+    nightMinutes,
+    overtimeMinutes,
+    basePay,
+    nightBonusPay,
+    overtimeBonusPay,
     pay
   };
 }
@@ -254,9 +324,10 @@ export function calcSingleShift(shift, wage, timeUnit) {
  * @param {Array} calendarShifts
  * @param {number} [wage]
  * @param {number} [timeUnit]
+ * @param {object} [options]
  * @returns {Array<object>}
  */
-export function buildCalendarCells(ymStr, calendarShifts, wage = 0, timeUnit = DEFAULT_SHIFT_TIME_UNIT) {
+export function buildCalendarCells(ymStr, calendarShifts, wage = 0, timeUnit = DEFAULT_SHIFT_TIME_UNIT, options = {}) {
   const { year, month } = parseYearMonth(ymStr);
   const firstWeekday = new Date(year, month - 1, 1).getDay();
   const daysInMonth = new Date(year, month, 0).getDate();
@@ -266,7 +337,7 @@ export function buildCalendarCells(ymStr, calendarShifts, wage = 0, timeUnit = D
   safeShifts.forEach((rawShift) => {
     const detail = typeof rawShift?.payableMinutes === 'number'
       ? rawShift
-      : calcSingleShift(rawShift, wage, timeUnit);
+      : calcSingleShift(rawShift, wage, timeUnit, options);
     if (!detail.date) return;
     if (!shiftsByDate.has(detail.date)) {
       shiftsByDate.set(detail.date, []);
@@ -305,8 +376,55 @@ export function buildCalendarCells(ymStr, calendarShifts, wage = 0, timeUnit = D
 }
 
 /**
- * 学生プロファイル全体から、選択月のカレンダーシフト・バイト時間・支給見込み・差し引き合計・
- * 手取り見込みと保存済みテンプレート一覧の詳細をまとめて算出します。
+ * 表示中の月より前（同じ年の1月〜前月）にカレンダーへ登録されているシフト支給合計を算出します。
+ *
+ * @param {object} studentProfile
+ * @returns {{ year: number, priorGross: number, priorMonthCount: number, priorShiftCount: number }}
+ */
+export function calcPriorYearShiftGross(studentProfile) {
+  const inc = studentProfile?.income || {};
+  const wage = Math.max(0, Number(inc.wage) || 0);
+  const timeUnit = normalizeTimeUnit(inc.timeUnit);
+  const bonusOpts = {
+    enableNightBonus: inc.enableNightBonus !== false,
+    enableOvertimeBonus: inc.enableOvertimeBonus !== false
+  };
+
+  const parsedYm = parseYearMonth(studentProfile?.shiftMonth);
+  const shiftMonth = formatYearMonth(parsedYm.year, parsedYm.month);
+  const yearPrefix = `${parsedYm.year}-`;
+
+  const rawCalendarShifts = Array.isArray(studentProfile?.calendarShifts)
+    ? studentProfile.calendarShifts
+    : [];
+
+  let priorGross = 0;
+  let priorShiftCount = 0;
+  const months = new Set();
+
+  rawCalendarShifts.forEach((entry) => {
+    if (typeof entry?.date !== 'string') return;
+    if (!entry.date.startsWith(yearPrefix)) return;
+    const entryMonth = entry.date.slice(0, 7);
+    if (entryMonth >= shiftMonth) return;
+
+    const detail = calcSingleShift(entry, wage, timeUnit, bonusOpts);
+    priorGross += detail.pay;
+    priorShiftCount += 1;
+    months.add(entryMonth);
+  });
+
+  return {
+    year: parsedYm.year,
+    priorGross,
+    priorMonthCount: months.size,
+    priorShiftCount
+  };
+}
+
+/**
+ * 学生プロファイル全体から、選択月のカレンダーシフト・バイト時間・支給見込み・
+ * 手当(＋)／差し引き(−)・手取り見込み・前年累計をまとめて算出します。
  *
  * @param {object} studentProfile
  * @returns {object}
@@ -315,6 +433,10 @@ export function calcStudentShiftSummary(studentProfile) {
   const inc = studentProfile?.income || {};
   const wage = Math.max(0, Number(inc.wage) || 0);
   const timeUnit = normalizeTimeUnit(inc.timeUnit);
+  const bonusOpts = {
+    enableNightBonus: inc.enableNightBonus !== false,
+    enableOvertimeBonus: inc.enableOvertimeBonus !== false
+  };
 
   const parsedYm = parseYearMonth(studentProfile?.shiftMonth);
   const shiftMonth = formatYearMonth(parsedYm.year, parsedYm.month);
@@ -333,7 +455,7 @@ export function calcStudentShiftSummary(studentProfile) {
   // 表示・集計対象の月に一致するカレンダーシフトのみを抽出して計算する
   const monthShiftDetails = rawCalendarShifts
     .filter((entry) => typeof entry?.date === 'string' && entry.date.startsWith(monthPrefix))
-    .map((entry) => calcSingleShift(entry, wage, timeUnit));
+    .map((entry) => calcSingleShift(entry, wage, timeUnit, bonusOpts));
 
   // まかない・交通費「1出勤ごと」の計算に使うため、実働が1分以上あるユニークな出勤日数を数える
   const activeDates = new Set();
@@ -351,16 +473,20 @@ export function calcStudentShiftSummary(studentProfile) {
   const activeShiftDays = activeDates.size;
 
   // 保存済みシフトテンプレートにも「1回あたりの見込み額」を添えて返す
-  const templateDetails = rawTemplates.map((tpl) => calcSingleShift(tpl, wage, timeUnit));
+  const templateDetails = rawTemplates.map((tpl) => calcSingleShift(tpl, wage, timeUnit, bonusOpts));
 
   const deductionDetails = rawDeductions.map((item) => {
     const unitAmount = Math.max(0, Math.round(Number(item?.amount) || 0));
     const isPerShift = item?.type === SHIFT_DEDUCTION_TYPES.PER_SHIFT;
+    const sign = item?.sign === SHIFT_ADJUSTMENT_SIGNS.ALLOWANCE
+      ? SHIFT_ADJUSTMENT_SIGNS.ALLOWANCE
+      : SHIFT_ADJUSTMENT_SIGNS.DEDUCT;
     const monthlyAmount = isPerShift ? unitAmount * activeShiftDays : unitAmount;
 
     return {
       id: item?.id,
-      name: String(item?.name || '差し引き'),
+      name: String(item?.name || '項目'),
+      sign,
       type: isPerShift ? SHIFT_DEDUCTION_TYPES.PER_SHIFT : SHIFT_DEDUCTION_TYPES.MONTHLY,
       amount: unitAmount,
       active: Boolean(item?.active),
@@ -369,27 +495,38 @@ export function calcStudentShiftSummary(studentProfile) {
     };
   });
 
-  const deductionTotal = deductionDetails
-    .filter((item) => item.active)
+  const allowanceTotal = deductionDetails
+    .filter((item) => item.active && item.sign === SHIFT_ADJUSTMENT_SIGNS.ALLOWANCE)
     .reduce((sum, item) => sum + item.monthlyAmount, 0);
 
-  const netPay = Math.max(0, grossPay - deductionTotal);
+  const deductionTotal = deductionDetails
+    .filter((item) => item.active && item.sign === SHIFT_ADJUSTMENT_SIGNS.DEDUCT)
+    .reduce((sum, item) => sum + item.monthlyAmount, 0);
+
+  const netAdjustment = allowanceTotal - deductionTotal;
+  const netPay = Math.max(0, grossPay + netAdjustment);
   const totalHours = Math.round((totalPayableMinutes / 60) * 100) / 100;
-  const calendarCells = buildCalendarCells(shiftMonth, monthShiftDetails, wage, timeUnit);
+  const calendarCells = buildCalendarCells(shiftMonth, monthShiftDetails, wage, timeUnit, bonusOpts);
+  const priorYearSummary = calcPriorYearShiftGross(studentProfile);
 
   return {
     shiftMonth,
     wage,
     timeUnit,
+    enableNightBonus: bonusOpts.enableNightBonus,
+    enableOvertimeBonus: bonusOpts.enableOvertimeBonus,
     totalHours,
     totalPayableMinutes,
     activeShiftDays,
     grossPay,
+    allowanceTotal,
     deductionTotal,
+    netAdjustment,
     netPay,
     monthShiftDetails,
     calendarCells,
     templateDetails,
-    deductionDetails
+    deductionDetails,
+    priorYearSummary
   };
 }

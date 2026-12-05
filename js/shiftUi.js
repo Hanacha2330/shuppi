@@ -6,44 +6,36 @@
  * 日別シフト編集・保存済みシフト選択・まかない/交通費差し引きを描画します。
  */
 
-import { SHIFT_DEDUCTION_TYPES } from './constants.js?v=13';
-import { formatYen } from './calculator.js?v=13';
+import { SHIFT_DEDUCTION_TYPES, SHIFT_ADJUSTMENT_SIGNS } from './constants.js?v=16';
+import { formatYen } from './calculator.js?v=16';
+import { byId, setText, escapeHtml } from './domUtils.js?v=16';
 import {
   formatYearMonthJa,
   formatDateHeadingJa,
   formatDurationMinutes,
   getDefaultSelectedDateForMonth,
   matchesShiftTemplate
-} from './shiftCalculator.js?v=13';
-
-function byId(id) {
-  return document.getElementById(id);
-}
-
-function setText(id, text) {
-  const el = byId(id);
-  if (el) el.textContent = text;
-}
-
-function escapeHtml(str) {
-  return String(str ?? '')
-    .replace(/&/g, '&amp;')
-    .replace(/</g, '&lt;')
-    .replace(/>/g, '&gt;')
-    .replace(/"/g, '&quot;')
-    .replace(/'/g, '&#039;');
-}
+} from './shiftCalculator.js?v=16';
 
 function formatDeductionAmount(amount) {
   return amount > 0 ? `-${formatYen(amount)}` : '¥0';
 }
 
+function formatSignedAdjustment(signedAmount) {
+  if (signedAmount > 0) return `+${formatYen(signedAmount)}`;
+  if (signedAmount < 0) return `-${formatYen(Math.abs(signedAmount))}`;
+  return '¥0';
+}
+
 function formatShiftMetaText(detail, timeUnit) {
+  const wageNote = detail.isCustomWage ? ` ・時給${formatYen(detail.effectiveWage)}` : '';
   const breakNote = detail.breakMinutes > 0 ? ` ・休憩${detail.breakMinutes}分` : '';
   const unitNote = detail.cutMinutes > 0
     ? ` ・${timeUnit}分刻み→${formatDurationMinutes(detail.payableMinutes)}（端数切捨${detail.cutMinutes}分）`
     : ` ・実働${formatDurationMinutes(detail.payableMinutes)}`;
-  return `${detail.startTime}〜${detail.endTime}${breakNote}${unitNote}`;
+  const nightNote = detail.nightBonusPay > 0 ? ` ・深夜+${formatYen(detail.nightBonusPay)}` : '';
+  const overtimeNote = detail.overtimeBonusPay > 0 ? ` ・残業+${formatYen(detail.overtimeBonusPay)}` : '';
+  return `${detail.startTime}〜${detail.endTime}${wageNote}${breakNote}${unitNote}${nightNote}${overtimeNote}`;
 }
 
 /**
@@ -176,7 +168,15 @@ function renderSelectedDayEditor(shiftSummary, selectedDate) {
 
   tplListEl.innerHTML = shiftSummary.templateDetails.map((tpl) => {
     const isApplied = dayShifts.some((s) => matchesShiftTemplate(s, tpl));
+    const wageBadge = tpl.isCustomWage
+      ? `<span class="tag num">時給${formatYen(tpl.effectiveWage)}</span>`
+      : '';
     const breakNote = tpl.breakMinutes > 0 ? ` ・休憩${tpl.breakMinutes}分` : '';
+    const bonusNote = [
+      tpl.nightBonusPay > 0 ? `深夜+${formatYen(tpl.nightBonusPay)}` : '',
+      tpl.overtimeBonusPay > 0 ? `残業+${formatYen(tpl.overtimeBonusPay)}` : ''
+    ].filter(Boolean).join(' ・');
+    const bonusSuffix = bonusNote ? ` ・${bonusNote}` : '';
 
     return `
       <div class="template-item ${isApplied ? 'is-applied' : ''}">
@@ -184,12 +184,13 @@ function renderSelectedDayEditor(shiftSummary, selectedDate) {
           <span class="shift-dot shift-color-${tpl.color}" aria-hidden="true"></span>
           <span class="template-info">
             <span class="template-title-row">
-              <span class="template-name">${escapeHtml(tpl.label)}</span>
-              <span class="template-state-badge">${isApplied ? '反映中（タップで解除）' : '+ この日に追加'}</span>
+              <span class="template-name">${escapeHtml(tpl.label)} ${wageBadge}</span>
+              <span class="template-state-badge">${isApplied ? '反映中（解除）' : '+ この日に追加'}</span>
             </span>
-            <span class="template-meta num">${escapeHtml(tpl.startTime)}〜${escapeHtml(tpl.endTime)}${breakNote} ・ 1回 ${formatYen(tpl.pay)}</span>
+            <span class="template-meta num">${escapeHtml(tpl.startTime)}〜${escapeHtml(tpl.endTime)}${breakNote} ・ 1回 ${formatYen(tpl.pay)}${bonusSuffix}</span>
           </span>
         </button>
+        <button type="button" class="template-edit-btn" data-action="edit-template" data-id="${tpl.id}" aria-label="${escapeHtml(tpl.label)}を編集">編集</button>
         <button type="button" class="template-delete-btn" data-action="delete-template" data-id="${tpl.id}" aria-label="${escapeHtml(tpl.label)}を保存リストから削除">×</button>
       </div>
     `;
@@ -197,36 +198,49 @@ function renderSelectedDayEditor(shiftSummary, selectedDate) {
 }
 
 /**
- * 4. まかない・交通費などの差し引きリストを描画します。
+ * 4. 支給手当（＋）・まかない/交通費などの差し引き（−）リストを描画します。
  */
 function renderDeductionsList(shiftSummary) {
-  setText('shift-deduction-badge', formatDeductionAmount(shiftSummary.deductionTotal));
+  const badgeEl = byId('shift-deduction-badge');
+  if (badgeEl) {
+    badgeEl.textContent = formatSignedAdjustment(shiftSummary.netAdjustment);
+    badgeEl.classList.toggle('text-status-safe', shiftSummary.netAdjustment > 0);
+    badgeEl.classList.toggle('text-danger', shiftSummary.netAdjustment < 0);
+  }
 
   const listEl = byId('shift-deduction-list');
   if (!listEl) return;
 
   if (shiftSummary.deductionDetails.length === 0) {
-    listEl.innerHTML = '<div class="empty-state">差し引き項目はありません（まかない・交通費を追加できます）</div>';
+    listEl.innerHTML = '<div class="empty-state">手当・差し引き項目はありません（交通費支給やまかないを追加できます）</div>';
     return;
   }
 
   listEl.innerHTML = shiftSummary.deductionDetails.map((item) => {
+    const isAllowance = item.sign === SHIFT_ADJUSTMENT_SIGNS.ALLOWANCE;
+    const signLabel = isAllowance ? '支給' : '差引';
     const typeTag = item.type === SHIFT_DEDUCTION_TYPES.PER_SHIFT
       ? `1出勤 ${formatYen(item.amount)} × ${item.appliedDays}日`
       : '月額固定';
-    const amountText = formatDeductionAmount(item.monthlyAmount);
+    const amountText = item.monthlyAmount > 0
+      ? `${isAllowance ? '+' : '-'}${formatYen(item.monthlyAmount)}`
+      : '¥0';
+    const amountCls = isAllowance ? 'text-status-safe' : 'text-danger';
 
     return `
       <div class="list-item">
         <label class="list-left list-label">
           <input type="checkbox" data-action="toggle-deduction" data-id="${item.id}" ${item.active ? 'checked' : ''}>
           <div>
-            <div class="${item.active ? '' : 'item-inactive'}">${escapeHtml(item.name)}</div>
+            <div class="${item.active ? '' : 'item-inactive'}">
+              <span class="tag">${signLabel}</span>
+              <span>${escapeHtml(item.name)}</span>
+            </div>
             <div class="shift-item-meta num">${escapeHtml(typeTag)}</div>
           </div>
         </label>
         <div class="list-left">
-          <span class="num item-amount text-danger">${amountText}</span>
+          <span class="num item-amount ${amountCls}">${amountText}</span>
           <button type="button" class="btn-danger-text" data-action="delete-deduction" data-id="${item.id}">削除</button>
         </div>
       </div>
@@ -235,7 +249,7 @@ function renderDeductionsList(shiftSummary) {
 }
 
 /**
- * 学生モードの「カレンダー型シフト＋保存シフト選択＋差し引き＋給料見込み」全体を描画します。
+ * 学生モードの「カレンダー型シフト＋保存シフト選択＋手当・差し引き＋給料見込み」全体を描画します。
  *
  * @param {object} metrics
  * @param {object} shiftUiState
@@ -252,10 +266,16 @@ export function renderStudentShiftSection(metrics, shiftUiState = {}) {
     : getDefaultSelectedDateForMonth(shiftSummary.shiftMonth);
 
   const monthJa = formatYearMonthJa(shiftSummary.shiftMonth);
+  const summaryLabel = `${monthJa}の給料見込み`;
+  const unitNoteText = `${shiftSummary.activeShiftDays}日出勤・実働 ${shiftSummary.totalHours}時間 / ${shiftSummary.timeUnit}分刻みで計算`;
+  const payText = formatYen(metrics.partTimeMonthly);
 
   setText('cal-month-title', monthJa);
   setText('shift-total-badge', `${shiftSummary.activeShiftDays}日 / ${shiftSummary.totalHours}時間`);
-  setText('shift-month-summary-label', `${monthJa}の給料見込み`);
+  setText('shift-page-pay-label', summaryLabel);
+  setText('shift-page-meta', unitNoteText);
+  setText('shift-page-pay-val', payText);
+  setText('shift-month-summary-label', summaryLabel);
 
   renderStampBar(shiftSummary, shiftUiState.activeStamp || 'select');
   renderCalendarGrid(shiftSummary, selectedDate);
@@ -273,10 +293,10 @@ export function renderStudentShiftSection(metrics, shiftUiState = {}) {
   renderDeductionsList(shiftSummary);
 
   setText('shift-gross-total', formatYen(shiftSummary.grossPay));
+  const allowanceRow = byId('shift-allowance-row');
+  if (allowanceRow) allowanceRow.hidden = shiftSummary.allowanceTotal <= 0;
+  setText('shift-allowance-total', `+${formatYen(shiftSummary.allowanceTotal)}`);
   setText('shift-deduction-total', formatDeductionAmount(shiftSummary.deductionTotal));
-  setText(
-    'shift-unit-note',
-    `${shiftSummary.activeShiftDays}日出勤・実働 ${shiftSummary.totalHours}時間 / ${shiftSummary.timeUnit}分刻みで計算`
-  );
-  setText('parttime-monthly-total', formatYen(metrics.partTimeMonthly));
+  setText('shift-unit-note', unitNoteText);
+  setText('parttime-monthly-total', payText);
 }

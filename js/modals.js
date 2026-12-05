@@ -6,12 +6,9 @@
  * スマホ向けインストール案内モーダルの開閉と背面スクロールロックを一元管理します。
  */
 
-import { APP_MODES, MODE_GUIDE_CONTENT } from './constants.js?v=13';
-import { isGuideDismissed } from './storage.js?v=13';
-
-function byId(id) {
-  return document.getElementById(id);
-}
+import { APP_VERSION, APP_MODES, APP_THEMES, MODE_GUIDE_CONTENT } from './constants.js?v=16';
+import { isGuideDismissed, loadThemePreference } from './storage.js?v=16';
+import { byId } from './domUtils.js?v=16';
 
 /** 設定モーダルが開いているかを返します */
 export function isSettingsOpen() {
@@ -31,6 +28,18 @@ export function isInstallModalOpen() {
   return Boolean(el && !el.hidden);
 }
 
+/** 編集モーダルが開いているかを返します */
+export function isEditModalOpen() {
+  const el = byId('edit-modal');
+  return Boolean(el && !el.hidden);
+}
+
+/** ログイン・マイアカウントモーダルが開いているかを返します */
+export function isAuthModalOpen() {
+  const el = byId('auth-modal');
+  return Boolean(el && !el.hidden);
+}
+
 /**
  * いずれかのモーダルが開いているあいだは背面ページのスクロールを止めます。
  * モーダル間の連続切り替えでもロックが途切れないように一元管理します。
@@ -38,7 +47,7 @@ export function isInstallModalOpen() {
 export function syncModalScrollLock() {
   document.body.classList.toggle(
     'modal-open',
-    isSettingsOpen() || isGuideOpen() || isInstallModalOpen()
+    isSettingsOpen() || isGuideOpen() || isInstallModalOpen() || isEditModalOpen() || isAuthModalOpen()
   );
 }
 
@@ -66,7 +75,21 @@ function toggleOverlayModal(modalId, visible, { triggerId = null, focusId = null
 }
 
 /**
- * 設定モーダル内のモードカード選択状態と「切替時に説明を表示」チェックを同期します。
+ * 設定モーダル内の表示テーマ選択（ライト / ダーク / 端末連動）の見た目を同期します。
+ *
+ * @param {string} theme
+ */
+export function renderThemeSelector(theme) {
+  const safeTheme = Object.values(APP_THEMES).includes(theme) ? theme : APP_THEMES.LIGHT;
+  document.querySelectorAll('#theme-selector .theme-btn[data-theme]').forEach((btn) => {
+    const isActive = btn.dataset.theme === safeTheme;
+    btn.classList.toggle('active', isActive);
+    btn.setAttribute('aria-checked', String(isActive));
+  });
+}
+
+/**
+ * 設定モーダル内のモードカード選択状態・テーマ選択・「切替時に説明を表示」を同期します。
  *
  * @param {string} mode
  */
@@ -79,6 +102,8 @@ export function renderSettingsState(mode) {
     card.setAttribute('aria-checked', String(isActive));
   });
 
+  renderThemeSelector(loadThemePreference());
+
   const toggleEl = byId('toggle-mode-guide');
   if (toggleEl) {
     toggleEl.checked = !isGuideDismissed(safeMode);
@@ -87,6 +112,11 @@ export function renderSettingsState(mode) {
   const labelEl = byId('settings-guide-mode-label');
   if (labelEl) {
     labelEl.textContent = safeMode === APP_MODES.WORKER ? '社会人モード' : '学生モード';
+  }
+
+  const verEl = byId('settings-version-label');
+  if (verEl) {
+    verEl.textContent = `現在 version ${APP_VERSION}`;
   }
 }
 
@@ -206,5 +236,30 @@ export function setInstallModalVisible(visible, platform = 'ios', isInAppBrowser
   toggleOverlayModal('install-modal', visible, {
     triggerId: 'btn-install-app',
     focusId: 'btn-done-install'
+  });
+}
+
+/**
+ * 固定費・変動費・保存済みシフト編集モーダルの表示／非表示を切り替えます。
+ *
+ * @param {boolean} visible
+ * @param {string|null} [focusId]
+ */
+export function setEditModalVisible(visible, focusId = null) {
+  toggleOverlayModal('edit-modal', visible, {
+    focusId: focusId || 'btn-close-edit'
+  });
+}
+
+/**
+ * ログイン／マイアカウントモーダルの表示・非表示を切り替えます。
+ *
+ * @param {boolean} visible
+ * @param {string|null} [focusId]
+ */
+export function setAuthModalVisible(visible, focusId = null) {
+  toggleOverlayModal('auth-modal', visible, {
+    triggerId: 'btn-open-auth',
+    focusId: focusId || 'btn-close-auth'
   });
 }

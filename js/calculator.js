@@ -13,11 +13,12 @@ import {
   STANDARD_MONTHLY_WORK_HOURS,
   DAILY_BUDGET_WARN_THRESHOLD,
   WALL_WARN_PERCENT,
-  getCategoriesForMode
-} from './constants.js?v=13';
-import { getActiveProfile } from './storage.js?v=13';
-import { evaluateMathExpression } from './formulaParser.js?v=13';
-import { calcStudentShiftSummary } from './shiftCalculator.js?v=13';
+  getCategoriesForMode,
+  getTodayDateString
+} from './constants.js?v=16';
+import { getActiveProfile } from './storage.js?v=16';
+import { evaluateMathExpression } from './formulaParser.js?v=16';
+import { calcStudentShiftSummary } from './shiftCalculator.js?v=16';
 
 /**
  * 総務省のふるさと納税上限額目安表をベースにした簡易早見テーブル。
@@ -140,6 +141,21 @@ export function calcMetrics(appData) {
   const freeBalance = totalIncome - totalOutflow;
   const dailyBudget = Math.floor(freeBalance / daysLeft);
 
+  // 今日の日付に記録された変動費合計を集計し、「今日あと使える額」を算出する
+  const todayStr = getTodayDateString();
+  const todaySpent = profile.varExpenses
+    .filter((item) => item.date === todayStr)
+    .reduce((sum, item) => sum + (Number(item.amount) || 0), 0);
+  const todayBaseBudget = Math.floor((freeBalance + todaySpent) / daysLeft);
+  const todayRemaining = todayBaseBudget - todaySpent;
+
+  let todayRemainStatus = 'safe';
+  if (todayRemaining < 0) {
+    todayRemainStatus = 'danger';
+  } else if (todayRemaining < DAILY_BUDGET_WARN_THRESHOLD) {
+    todayRemainStatus = 'warn';
+  }
+
   const spendableTotal = Math.max(1, totalIncome - fixedTotal - reservedTotal);
   const remainRatio = clamp((freeBalance / spendableTotal) * 100, 0, 100);
 
@@ -161,6 +177,10 @@ export function calcMetrics(appData) {
     fixedTotal,
     annualFixedTotal,
     varTotal,
+    todaySpent,
+    todayBaseBudget,
+    todayRemaining,
+    todayRemainStatus,
     savingsGoal,
     investGoal,
     creditPending,
@@ -181,22 +201,26 @@ export function calcMetrics(appData) {
  *
  * @param {object} studentProfile
  * @param {number} [partTimeGrossMonthly]
+ * @param {number} [priorYearGross]
  * @returns {object}
  */
-export function calcWallMetrics(studentProfile, partTimeGrossMonthly = 0) {
+export function calcWallMetrics(studentProfile, partTimeGrossMonthly = 0, priorYearGross = 0) {
   const inc = studentProfile.income || {};
-  const ytdIncome = Number(inc.ytdIncome) || 0;
+  const effectiveYtd = inc.autoSyncYtdFromCalendar
+    ? Math.max(0, Number(priorYearGross) || 0)
+    : Math.max(0, Number(inc.ytdIncome) || 0);
   const limit = Math.max(1, Number(inc.wallLimit) || DEFAULT_WALL_LIMIT);
   const wage = Number(inc.wage) || 0;
   const currentMonthlyGross = Math.max(0, Number(partTimeGrossMonthly) || 0);
 
-  const projectedYearly = ytdIncome + currentMonthlyGross;
+  const projectedYearly = effectiveYtd + currentMonthlyGross;
   const remainYen = limit - projectedYearly;
   const wallPercent = clamp((projectedYearly / limit) * 100, 0, 100);
   const remainHours = wage > 0 ? Math.max(0, remainYen / wage) : 0;
   const isExceeded = remainYen < 0;
 
   return {
+    effectiveYtd,
     projectedYearly,
     limit,
     remainYen,

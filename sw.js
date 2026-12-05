@@ -6,8 +6,8 @@
  * HTML / CSS / JS / 画像をブラウザのキャッシュに保存します。
  */
 
-/** アセット・キャッシュのバージョン（更新時は v13 → v14 のように上げる） */
-const ASSET_VERSION = 'v13';
+/** アセット・キャッシュのバージョン（更新時は v16 → v17 のように上げる） */
+const ASSET_VERSION = 'v16';
 const CACHE_NAME = `campus-wallet-${ASSET_VERSION}`;
 
 /** 初回インストール時にあらかじめ保存しておくアプリ一式のファイル一覧 */
@@ -20,17 +20,21 @@ const PRECACHE_ASSETS = [
   './icons/icon-192.png',
   './icons/icon-512.png',
   './icons/icon-512-maskable.png',
-  './css/styles.css?v=13',
-  './js/constants.js?v=13',
-  './js/storage.js?v=13',
-  './js/formulaParser.js?v=13',
-  './js/shiftCalculator.js?v=13',
-  './js/calculator.js?v=13',
-  './js/modals.js?v=13',
-  './js/pwa.js?v=13',
-  './js/shiftUi.js?v=13',
-  './js/ui.js?v=13',
-  './js/app.js?v=13'
+  './css/styles.css?v=16',
+  './js/constants.js?v=16',
+  './js/domUtils.js?v=16',
+  './js/firebaseConfig.js?v=16',
+  './js/storage.js?v=16',
+  './js/formulaParser.js?v=16',
+  './js/shiftCalculator.js?v=16',
+  './js/calculator.js?v=16',
+  './js/modals.js?v=16',
+  './js/auth.js?v=16',
+  './js/editModal.js?v=16',
+  './js/pwa.js?v=16',
+  './js/shiftUi.js?v=16',
+  './js/ui.js?v=16',
+  './js/app.js?v=16'
 ];
 
 /**

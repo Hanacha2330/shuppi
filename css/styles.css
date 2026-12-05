@@ -25,6 +25,28 @@ body[data-mode="worker"] {
   --accent-hover: #115E59;
 }
 
+/* ダークモード時のテーマ変数・フォームネイティブUI配色 */
+body[data-theme="dark"] {
+  color-scheme: dark;
+  --bg-page: #0B1120;
+  --bg-card: #111827;
+  --text-main: #F1F5F9;
+  --text-sub: #94A3B8;
+  --border: #1E293B;
+  --accent: #60A5FA;
+  --accent-light: rgba(96, 165, 250, 0.16);
+  --accent-hover: #3B82F6;
+  --status-safe: #34D399;
+  --status-warn: #FBBF24;
+  --status-danger: #FB7185;
+}
+
+body[data-theme="dark"][data-mode="worker"] {
+  --accent: #2DD4BF;
+  --accent-light: rgba(45, 212, 191, 0.16);
+  --accent-hover: #14B8A6;
+}
+
 /* ============================================================
    2. ベースリセット・共通タイポグラフィ
    ============================================================ */
@@ -127,6 +149,7 @@ header {
 
 .header-actions {
   display: flex;
+  flex-wrap: wrap;
   align-items: center;
   gap: 6px;
 }
@@ -308,6 +331,7 @@ label {
 input[type="text"],
 input[type="number"],
 input[type="time"],
+input[type="date"],
 select {
   width: 100%;
   padding: 9px 11px;
@@ -359,6 +383,20 @@ select:focus {
   padding: 4px 8px;
   font-size: 12px;
   cursor: pointer;
+}
+
+.btn-edit-text {
+  color: var(--accent);
+  border: none;
+  background: none;
+  padding: 4px 8px;
+  font-size: 12px;
+  font-weight: 600;
+  cursor: pointer;
+}
+
+.text-status-safe {
+  color: var(--status-safe);
 }
 
 /* ============================================================
@@ -1109,11 +1147,12 @@ select:focus {
 .tab-bar-inner {
   max-width: 640px;
   width: 100%;
-  display: grid;
-  grid-template-columns: repeat(4, 1fr);
+  display: flex;
 }
 
 .tab-btn {
+  flex: 1;
+  min-width: 0;
   background: none;
   border: none;
   padding: 12px 4px;
@@ -1597,4 +1636,691 @@ body.modal-open {
   background: var(--bg-card);
   color: #0284C7;
   box-shadow: 0 1px 2px rgba(15, 23, 42, 0.06);
+}
+
+/* ============================================================
+   12. 追加機能（今日使った額・割増/扶養同期・履歴グラフ・テーマ・編集）
+   ============================================================ */
+.today-spend-bar {
+  display: grid;
+  grid-template-columns: repeat(2, 1fr);
+  gap: 8px;
+  margin-top: 8px;
+}
+
+.today-spend-item {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 6px;
+  padding: 8px 10px;
+  border: 1px solid var(--border);
+  border-radius: 8px;
+  background: var(--bg-page);
+}
+
+.today-spend-label {
+  font-size: 11px;
+  color: var(--text-sub);
+}
+
+.today-spend-val {
+  font-size: 13px;
+  font-weight: 700;
+}
+
+.bonus-checks-row {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 10px 16px;
+  margin-top: 10px;
+}
+
+.bonus-check-label {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  margin: 0;
+  font-size: 12px;
+  font-weight: 500;
+  color: var(--text-main);
+  cursor: pointer;
+}
+
+.bonus-check-label input[type="checkbox"] {
+  width: 15px;
+  height: 15px;
+  accent-color: var(--accent);
+}
+
+.wall-sync-box {
+  margin-top: 8px;
+  padding: 9px 10px;
+  border: 1px solid var(--border);
+  border-radius: 8px;
+  background: var(--bg-page);
+}
+
+.wall-sync-actions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  margin-top: 6px;
+}
+
+.template-edit-btn {
+  padding: 0 10px;
+  border: none;
+  border-left: 1px solid var(--border);
+  background: transparent;
+  color: var(--accent);
+  font-size: 11px;
+  font-weight: 600;
+  cursor: pointer;
+  white-space: nowrap;
+}
+
+.template-edit-btn:hover {
+  background: var(--accent-light);
+}
+
+.tag-date {
+  color: var(--accent);
+}
+
+/* 月次収支履歴の簡易棒グラフ */
+.history-chart {
+  padding: 10px 12px;
+  border: 1px solid var(--border);
+  border-radius: 8px;
+  background: var(--bg-page);
+  margin-bottom: 12px;
+}
+
+.history-chart-legend {
+  display: flex;
+  justify-content: flex-end;
+  gap: 12px;
+  font-size: 11px;
+  color: var(--text-sub);
+  margin-bottom: 8px;
+}
+
+.history-chart-bars {
+  display: flex;
+  align-items: flex-end;
+  justify-content: space-around;
+  gap: 8px;
+  height: 112px;
+  padding-top: 6px;
+  border-bottom: 1px solid var(--border);
+}
+
+.history-bar-col {
+  flex: 1;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  height: 100%;
+}
+
+.history-bar-pair {
+  flex: 1;
+  width: 100%;
+  max-width: 34px;
+  display: flex;
+  align-items: flex-end;
+  justify-content: center;
+  gap: 3px;
+}
+
+.history-bar {
+  width: 12px;
+  height: 0%;
+  border-radius: 3px 3px 0 0;
+  transition: height 0.25s ease;
+}
+
+.history-bar-inc {
+  background: #0284C7;
+}
+
+.history-bar-exp {
+  background: #64748B;
+}
+
+.history-bar-label {
+  font-size: 10px;
+  color: var(--text-sub);
+  margin-top: 4px;
+  white-space: nowrap;
+}
+
+/* 外観テーマ3択セグメントボタン */
+.theme-segmented {
+  display: grid;
+  grid-template-columns: repeat(3, 1fr);
+  gap: 6px;
+  padding: 4px;
+  border: 1px solid var(--border);
+  border-radius: 8px;
+  background: var(--bg-page);
+}
+
+.theme-btn {
+  border: none;
+  border-radius: 6px;
+  padding: 7px 8px;
+  font-size: 12px;
+  font-weight: 700;
+  color: var(--text-sub);
+  background: transparent;
+  cursor: pointer;
+}
+
+.theme-btn.active {
+  background: var(--bg-card);
+  color: var(--accent);
+  box-shadow: 0 1px 2px rgba(15, 23, 42, 0.08);
+}
+
+.settings-section-label {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 8px;
+}
+
+.mt-0 {
+  margin-top: 0;
+}
+
+.card-title-actions {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+
+.shift-page-summary {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 10px;
+  padding: 10px 12px;
+  margin-bottom: 12px;
+  border: 1px solid var(--border);
+  border-radius: 8px;
+  background: var(--bg-page);
+}
+
+.shift-page-summary-val {
+  font-size: 20px;
+  font-weight: 800;
+  color: var(--accent);
+  white-space: nowrap;
+}
+
+/* ダークモード時の視認性微調整 */
+body[data-theme="dark"] .progress-track {
+  background: #1E293B;
+}
+
+body[data-theme="dark"] .btn-primary {
+  color: #0F172A;
+}
+
+body[data-theme="dark"] .cal-cell.is-today .cal-day-num {
+  color: #0F172A;
+}
+
+body[data-theme="dark"] .shift-color-navy {
+  background: rgba(59, 130, 246, 0.22);
+  color: #93C5FD;
+}
+
+body[data-theme="dark"] .shift-color-teal {
+  background: rgba(20, 184, 166, 0.22);
+  color: #5EEAD4;
+}
+
+body[data-theme="dark"] .shift-color-sky {
+  background: rgba(14, 165, 233, 0.22);
+  color: #7DD3FC;
+}
+
+body[data-theme="dark"] .shift-color-amber {
+  background: rgba(245, 158, 11, 0.22);
+  color: #FCD34D;
+}
+
+body[data-theme="dark"] .shift-color-rose {
+  background: rgba(244, 63, 94, 0.22);
+  color: #FDA4AF;
+}
+
+body[data-theme="dark"] .stamp-chip-erase.active,
+body[data-theme="dark"] .template-delete-btn:hover {
+  background: rgba(244, 63, 94, 0.16);
+}
+
+body[data-theme="dark"] .btn-install-outline {
+  border-color: #0369A1;
+  background: rgba(14, 165, 233, 0.16);
+  color: #7DD3FC;
+}
+
+body[data-theme="dark"] .install-alert {
+  border-color: #78350F;
+  background: rgba(245, 158, 11, 0.15);
+  color: #FCD34D;
+}
+
+body[data-theme="dark"] .mode-card.active .mode-card-icon,
+body[data-theme="dark"] .mode-card.active .mode-card-check {
+  color: #FFFFFF;
+}
+
+/* ============================================================
+   13. ログイン・マイアカウントUI
+   ============================================================ */
+.btn-header-auth {
+  gap: 5px;
+  padding: 5px 10px;
+  background: var(--bg-page);
+  border: 1px solid var(--border);
+  color: var(--text-main);
+}
+
+.btn-header-auth:hover {
+  border-color: var(--accent);
+}
+
+.btn-header-auth.is-signed-in {
+  background: var(--accent-light);
+  border-color: transparent;
+  color: var(--accent);
+}
+
+.header-auth-icon {
+  flex-shrink: 0;
+}
+
+.header-auth-avatar,
+.header-auth-initial {
+  flex-shrink: 0;
+  width: 18px;
+  height: 18px;
+  border-radius: 50%;
+}
+
+.header-auth-avatar {
+  object-fit: cover;
+}
+
+.header-auth-initial {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  background: var(--accent);
+  color: #FFFFFF;
+  font-size: 10px;
+  font-weight: 700;
+}
+
+.header-auth-label {
+  max-width: 74px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.settings-account-card {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 10px 12px;
+  border: 1px solid var(--border);
+  border-radius: 10px;
+  background: var(--bg-page);
+}
+
+.account-avatar-wrap,
+.account-avatar-lg {
+  flex-shrink: 0;
+  border-radius: 50%;
+  background: var(--accent-light);
+  color: var(--accent);
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  overflow: hidden;
+}
+
+.account-avatar-wrap {
+  width: 36px;
+  height: 36px;
+}
+
+.account-avatar-lg {
+  width: 52px;
+  height: 52px;
+}
+
+.account-avatar-img {
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+}
+
+.account-avatar-initial {
+  width: 100%;
+  height: 100%;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  background: var(--accent);
+  color: #FFFFFF;
+  font-weight: 700;
+}
+
+.account-avatar-wrap .account-avatar-initial {
+  font-size: 14px;
+}
+
+.account-avatar-lg .account-avatar-initial {
+  font-size: 20px;
+}
+
+.account-summary-body {
+  flex: 1;
+  min-width: 0;
+}
+
+.account-summary-name {
+  font-size: 13px;
+  font-weight: 700;
+  color: var(--text-main);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.account-summary-sub {
+  font-size: 11px;
+  color: var(--text-sub);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.auth-dialog {
+  max-width: 420px;
+}
+
+.auth-config-notice {
+  font-size: 12px;
+  line-height: 1.5;
+  padding: 10px 12px;
+  border-radius: 8px;
+  border: 1px solid #FDE68A;
+  background: #FFFBEB;
+  color: #92400E;
+  margin-bottom: 12px;
+}
+
+.auth-config-notice strong {
+  display: block;
+  margin-bottom: 2px;
+}
+
+.auth-config-notice code {
+  font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+  font-size: 11px;
+  padding: 1px 4px;
+  border-radius: 4px;
+  background: rgba(146, 64, 14, 0.1);
+}
+
+.auth-feedback {
+  font-size: 12px;
+  line-height: 1.5;
+  padding: 9px 12px;
+  border-radius: 8px;
+  border: 1px solid #99F6E4;
+  background: #F0FDFA;
+  color: #0F766E;
+  margin-bottom: 12px;
+}
+
+.auth-feedback.is-error {
+  border-color: #FECDD3;
+  background: #FFF1F2;
+  color: var(--status-danger);
+}
+
+.auth-google-btn {
+  width: 100%;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 10px;
+  padding: 10px 14px;
+  border: 1px solid var(--border);
+  border-radius: 8px;
+  background: #FFFFFF;
+  color: #0F172A;
+  font-size: 13px;
+  font-weight: 700;
+  cursor: pointer;
+  transition: background-color 0.15s ease, border-color 0.15s ease, opacity 0.15s ease;
+}
+
+.auth-google-btn:hover:not(:disabled) {
+  background: #F8FAFC;
+  border-color: #CBD5E1;
+}
+
+.auth-google-btn:disabled {
+  opacity: 0.55;
+  cursor: not-allowed;
+}
+
+.auth-divider {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  margin: 14px 0;
+  font-size: 11px;
+  color: var(--text-sub);
+}
+
+.auth-divider::before,
+.auth-divider::after {
+  content: "";
+  flex: 1;
+  height: 1px;
+  background: var(--border);
+}
+
+.auth-tabs {
+  display: grid;
+  grid-template-columns: repeat(2, 1fr);
+  gap: 6px;
+  padding: 4px;
+  border: 1px solid var(--border);
+  border-radius: 8px;
+  background: var(--bg-page);
+  margin-bottom: 12px;
+}
+
+.auth-tab-btn {
+  border: none;
+  border-radius: 6px;
+  padding: 7px 10px;
+  font-size: 12px;
+  font-weight: 700;
+  color: var(--text-sub);
+  background: transparent;
+  cursor: pointer;
+}
+
+.auth-tab-btn.active {
+  background: var(--bg-card);
+  color: var(--accent);
+  box-shadow: 0 1px 2px rgba(15, 23, 42, 0.08);
+}
+
+.auth-link-row {
+  margin-top: 8px;
+  text-align: center;
+}
+
+.auth-link-btn {
+  border: none;
+  background: transparent;
+  color: var(--accent);
+  font-size: 11px;
+  font-weight: 600;
+  cursor: pointer;
+  padding: 4px;
+}
+
+.auth-link-btn:hover:not(:disabled) {
+  text-decoration: underline;
+}
+
+.auth-link-btn:disabled {
+  opacity: 0.55;
+  cursor: not-allowed;
+}
+
+.auth-guest-btn {
+  margin-top: 14px;
+  color: var(--text-sub);
+}
+
+.account-profile-card {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  padding: 14px;
+  border: 1px solid var(--border);
+  border-radius: 10px;
+  background: var(--bg-page);
+  margin-bottom: 12px;
+}
+
+.account-profile-meta {
+  flex: 1;
+  min-width: 0;
+}
+
+.account-profile-name {
+  font-size: 15px;
+  font-weight: 700;
+  color: var(--text-main);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.account-profile-email {
+  font-size: 12px;
+  color: var(--text-sub);
+  margin-top: 1px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.account-provider-pill {
+  display: inline-block;
+  margin-top: 6px;
+  font-size: 10px;
+  font-weight: 700;
+  padding: 2px 8px;
+  border-radius: 999px;
+  background: var(--accent-light);
+  color: var(--accent);
+}
+
+.account-storage-box {
+  font-size: 12px;
+  line-height: 1.5;
+  padding: 10px 12px;
+  border: 1px solid var(--border);
+  border-radius: 8px;
+  background: var(--bg-page);
+  color: var(--text-sub);
+  margin-bottom: 14px;
+}
+
+.account-storage-box strong {
+  display: block;
+  color: var(--text-main);
+  margin-bottom: 2px;
+}
+
+.account-actions {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.btn-danger-outline {
+  border-color: #FECDD3;
+  color: var(--status-danger);
+  background: transparent;
+}
+
+.btn-danger-outline:hover:not(:disabled) {
+  background: #FFF1F2;
+}
+
+body[data-theme="dark"] .header-auth-initial,
+body[data-theme="dark"] .account-avatar-initial {
+  color: #0F172A;
+}
+
+body[data-theme="dark"] .auth-google-btn {
+  background: #1E293B;
+  color: #F1F5F9;
+  border-color: #334155;
+}
+
+body[data-theme="dark"] .auth-google-btn:hover:not(:disabled) {
+  background: #334155;
+}
+
+body[data-theme="dark"] .auth-config-notice {
+  border-color: #78350F;
+  background: rgba(245, 158, 11, 0.15);
+  color: #FCD34D;
+}
+
+body[data-theme="dark"] .auth-config-notice code {
+  background: rgba(252, 211, 77, 0.16);
+}
+
+body[data-theme="dark"] .auth-feedback {
+  border-color: #115E59;
+  background: rgba(20, 184, 166, 0.16);
+  color: #5EEAD4;
+}
+
+body[data-theme="dark"] .auth-feedback.is-error {
+  border-color: #9F1239;
+  background: rgba(244, 63, 94, 0.16);
+  color: #FDA4AF;
+}
+
+body[data-theme="dark"] .btn-danger-outline {
+  border-color: #9F1239;
+}
+
+body[data-theme="dark"] .btn-danger-outline:hover:not(:disabled) {
+  background: rgba(244, 63, 94, 0.16);
 }
