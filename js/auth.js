@@ -14,19 +14,13 @@ import {
   FIREBASE_SDK_VERSION,
   FIREBASE_CONFIG,
   isFirebaseConfigured
-} from './firebaseConfig.js?v=16';
+} from './firebaseConfig.js?v=17';
 import {
-  isSettingsOpen,
-  isGuideOpen,
-  isInstallModalOpen,
-  isEditModalOpen,
-  setSettingsVisible,
-  setGuideVisible,
-  setInstallModalVisible,
-  setEditModalVisible,
+  closeOtherModals,
+  bindModalBackdropClose,
   setAuthModalVisible
-} from './modals.js?v=16';
-import { byId, setText } from './domUtils.js?v=16';
+} from './modals.js?v=17';
+import { byId, setText, setStatusMessage } from './domUtils.js?v=17';
 
 /** 認証状態（未ログイン時は null） */
 let currentUser = null;
@@ -103,6 +97,25 @@ function renderAvatarPair(imgId, initialId, user) {
   initialEl.hidden = false;
 }
 
+function renderAccountSlot(guestIconId, imgId, initialId, user) {
+  const guestIcon = byId(guestIconId);
+  const imgEl = byId(imgId);
+  const initialEl = byId(initialId);
+
+  if (user) {
+    if (guestIcon) guestIcon.hidden = true;
+    renderAvatarPair(imgId, initialId, user);
+    return;
+  }
+
+  if (guestIcon) guestIcon.hidden = false;
+  if (imgEl) {
+    imgEl.hidden = true;
+    imgEl.removeAttribute('src');
+  }
+  if (initialEl) initialEl.hidden = true;
+}
+
 /**
  * モーダル内の通知メッセージを表示（または非表示）にします。
  *
@@ -110,12 +123,7 @@ function renderAvatarPair(imgId, initialId, user) {
  * @param {boolean} [isError]
  */
 function showAuthFeedback(message, isError = false) {
-  const el = byId('auth-feedback-msg');
-  if (!el) return;
-  const text = String(message ?? '').trim();
-  el.textContent = text;
-  el.classList.toggle('is-error', Boolean(isError));
-  el.hidden = text === '';
+  setStatusMessage('auth-feedback-msg', message, isError);
 }
 
 /**
@@ -220,48 +228,18 @@ export function renderAuthUi() {
   const signedIn = Boolean(currentUser);
 
   // 1. ヘッダーボタン表示
-  const headerBtn = byId('btn-open-auth');
-  const headerGuestIcon = byId('header-auth-guest-icon');
-  const headerAvatarImg = byId('header-auth-avatar-img');
-  const headerInitial = byId('header-auth-avatar-initial');
-  if (headerBtn) {
-    headerBtn.classList.toggle('is-signed-in', signedIn);
-  }
-  if (signedIn) {
-    if (headerGuestIcon) headerGuestIcon.hidden = true;
-    renderAvatarPair('header-auth-avatar-img', 'header-auth-avatar-initial', currentUser);
-    setText('header-auth-label', currentUser.displayName || 'アカウント');
-  } else {
-    if (headerGuestIcon) headerGuestIcon.hidden = false;
-    if (headerAvatarImg) {
-      headerAvatarImg.hidden = true;
-      headerAvatarImg.removeAttribute('src');
-    }
-    if (headerInitial) headerInitial.hidden = true;
-    setText('header-auth-label', 'ログイン');
-  }
+  byId('btn-open-auth')?.classList.toggle('is-signed-in', signedIn);
+  renderAccountSlot('header-auth-guest-icon', 'header-auth-avatar-img', 'header-auth-avatar-initial', currentUser);
+  setText('header-auth-label', signedIn ? (currentUser.displayName || 'アカウント') : 'ログイン');
 
   // 2. 設定モーダル上部のアカウント状態カード
-  const settingsGuestIcon = byId('settings-auth-guest-icon');
-  const settingsAvatarImg = byId('settings-auth-avatar-img');
-  const settingsInitial = byId('settings-auth-avatar-initial');
-  if (signedIn) {
-    if (settingsGuestIcon) settingsGuestIcon.hidden = true;
-    renderAvatarPair('settings-auth-avatar-img', 'settings-auth-avatar-initial', currentUser);
-    setText('settings-auth-name', currentUser.displayName || 'アカウントユーザー');
-    setText('settings-auth-sub', currentUser.email || getProviderLabel(currentUser));
-    setText('btn-settings-open-auth', 'マイアカウント');
-  } else {
-    if (settingsGuestIcon) settingsGuestIcon.hidden = false;
-    if (settingsAvatarImg) {
-      settingsAvatarImg.hidden = true;
-      settingsAvatarImg.removeAttribute('src');
-    }
-    if (settingsInitial) settingsInitial.hidden = true;
-    setText('settings-auth-name', 'ゲスト利用中');
-    setText('settings-auth-sub', 'ログインなしで利用中（データはこの端末に保存）');
-    setText('btn-settings-open-auth', 'ログイン');
-  }
+  renderAccountSlot('settings-auth-guest-icon', 'settings-auth-avatar-img', 'settings-auth-avatar-initial', currentUser);
+  setText('settings-auth-name', signedIn ? (currentUser.displayName || 'アカウントユーザー') : 'ゲスト利用中');
+  setText(
+    'settings-auth-sub',
+    signedIn ? (currentUser.email || getProviderLabel(currentUser)) : 'ログインなしで利用中（データはこの端末に保存）'
+  );
+  setText('btn-settings-open-auth', signedIn ? 'マイアカウント' : 'ログイン');
 
   // 3. ログイン / マイアカウントモーダル本体
   setText('auth-modal-title', signedIn ? 'マイアカウント' : 'ログイン / 新規登録');
@@ -514,11 +492,7 @@ function bindAvatarErrorFallbacks() {
  */
 export function setupAuth({ getCurrentMode } = {}) {
   const openAuthModal = () => {
-    const mode = getCurrentMode?.();
-    if (isSettingsOpen()) setSettingsVisible(false, mode);
-    if (isGuideOpen()) setGuideVisible(false, mode);
-    if (isInstallModalOpen()) setInstallModalVisible(false);
-    if (isEditModalOpen()) setEditModalVisible(false);
+    closeOtherModals('auth-modal', getCurrentMode?.());
 
     showAuthFeedback('');
     renderAuthUi();
@@ -538,11 +512,7 @@ export function setupAuth({ getCurrentMode } = {}) {
   byId('btn-close-auth')?.addEventListener('click', closeAuthModal);
   byId('btn-auth-continue-guest')?.addEventListener('click', closeAuthModal);
   byId('btn-auth-done')?.addEventListener('click', closeAuthModal);
-  byId('auth-modal')?.addEventListener('click', (event) => {
-    if (event.target.id === 'auth-modal') {
-      closeAuthModal();
-    }
-  });
+  bindModalBackdropClose('auth-modal', closeAuthModal);
 
   byId('auth-tab-signin')?.addEventListener('click', () => {
     activeAuthTab = 'signin';

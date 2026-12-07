@@ -75,3 +75,20 @@ export function readNumberInput(id, { min = 0, max = Infinity, fallback = 0 } = 
   if (!Number.isFinite(num)) return fallback;
   return Math.min(max, Math.max(min, num));
 }
+
+/**
+ * 通知・エラーメッセージ要素の表示内容とエラー状態をまとめて更新します。
+ * 空文字を渡した場合は要素を非表示にします。
+ *
+ * @param {string} id
+ * @param {string} message
+ * @param {boolean} [isError]
+ */
+export function setStatusMessage(id, message, isError = false) {
+  const el = byId(id);
+  if (!el) return;
+  const text = String(message ?? '').trim();
+  el.textContent = text;
+  el.classList.toggle('is-error', Boolean(isError));
+  el.hidden = text === '';
+}

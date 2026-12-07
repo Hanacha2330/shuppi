@@ -15,10 +15,10 @@ import {
   WALL_WARN_PERCENT,
   getCategoriesForMode,
   getTodayDateString
-} from './constants.js?v=16';
-import { getActiveProfile } from './storage.js?v=16';
-import { evaluateMathExpression } from './formulaParser.js?v=16';
-import { calcStudentShiftSummary } from './shiftCalculator.js?v=16';
+} from './constants.js?v=17';
+import { getActiveProfile } from './storage.js?v=17';
+import { evaluateMathExpression } from './formulaParser.js?v=17';
+import { calcStudentShiftSummary } from './shiftCalculator.js?v=17';
 
 /**
  * 総務省のふるさと納税上限額目安表をベースにした簡易早見テーブル。
@@ -58,6 +58,12 @@ function clamp(value, min, max) {
 function getRatioStatus(percent, isExceeded) {
   if (isExceeded) return 'danger';
   if (percent > WALL_WARN_PERCENT) return 'warn';
+  return 'safe';
+}
+
+function getBudgetStatus(amount) {
+  if (amount < 0) return 'danger';
+  if (amount < DAILY_BUDGET_WARN_THRESHOLD) return 'warn';
   return 'safe';
 }
 
@@ -148,23 +154,11 @@ export function calcMetrics(appData) {
     .reduce((sum, item) => sum + (Number(item.amount) || 0), 0);
   const todayBaseBudget = Math.floor((freeBalance + todaySpent) / daysLeft);
   const todayRemaining = todayBaseBudget - todaySpent;
-
-  let todayRemainStatus = 'safe';
-  if (todayRemaining < 0) {
-    todayRemainStatus = 'danger';
-  } else if (todayRemaining < DAILY_BUDGET_WARN_THRESHOLD) {
-    todayRemainStatus = 'warn';
-  }
+  const todayRemainStatus = getBudgetStatus(todayRemaining);
 
   const spendableTotal = Math.max(1, totalIncome - fixedTotal - reservedTotal);
   const remainRatio = clamp((freeBalance / spendableTotal) * 100, 0, 100);
-
-  let budgetStatus = 'safe';
-  if (dailyBudget < 0) {
-    budgetStatus = 'danger';
-  } else if (dailyBudget < DAILY_BUDGET_WARN_THRESHOLD) {
-    budgetStatus = 'warn';
-  }
+  const budgetStatus = getBudgetStatus(dailyBudget);
 
   return {
     isWorker,

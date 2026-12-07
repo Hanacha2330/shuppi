@@ -11,12 +11,13 @@ import {
   APP_MODES,
   APP_THEMES,
   FORMULA_VAR,
+  normalizeMode,
   getCategoriesForMode,
   getFormulaChipsForMode
-} from './constants.js?v=16';
-import { getActiveProfile } from './storage.js?v=16';
-import { renderStudentShiftSection } from './shiftUi.js?v=16';
-import { byId, setText, escapeHtml, syncInputValue } from './domUtils.js?v=16';
+} from './constants.js?v=17';
+import { getActiveProfile } from './storage.js?v=17';
+import { renderStudentShiftSection } from './shiftUi.js?v=17';
+import { byId, setText, escapeHtml, syncInputValue, setStatusMessage } from './domUtils.js?v=17';
 import {
   calcMetrics,
   calcWallMetrics,
@@ -27,7 +28,7 @@ import {
   evaluateCustomFormula,
   formatYen,
   formatFormulaValue
-} from './calculator.js?v=16';
+} from './calculator.js?v=17';
 
 const BUDGET_STATUS_TEXT = {
   danger: '予算オーバーしています（目標貯金や出費を調整してください）',
@@ -145,7 +146,7 @@ function renderFormulaChips(mode) {
  * モード表示バッジ・テーマ色・モード専用要素の表示状態を一括更新します。
  */
 function renderModeState(appData) {
-  const mode = appData.mode === APP_MODES.WORKER ? APP_MODES.WORKER : APP_MODES.STUDENT;
+  const mode = normalizeMode(appData.mode);
   const isWorker = mode === APP_MODES.WORKER;
 
   // body[data-mode="worker"] のテーマカラーを切り替え
@@ -380,7 +381,7 @@ function renderFixedExpenses(fixedExpenses, fixedTotal, annualFixedTotal, isWork
           <input type="checkbox" data-action="toggle-fixed" data-id="${item.id}" ${item.active ? 'checked' : ''}>
           <span class="${item.active ? '' : 'item-inactive'}">${escapeHtml(item.name)}</span>
         </label>
-        <div class="list-left">
+        <div class="list-left list-actions">
           ${amountHtml}
           <button type="button" class="btn-edit-text" data-action="edit-fixed" data-id="${item.id}">編集</button>
           <button type="button" class="btn-danger-text" data-action="delete-fixed" data-id="${item.id}">削除</button>
@@ -447,7 +448,7 @@ function renderVarExpenses(varExpenses, varTotal) {
           <span class="tag">${escapeHtml(item.category)}</span>
           <span>${escapeHtml(item.memo || item.category)}</span>
         </div>
-        <div class="list-left">
+        <div class="list-left list-actions">
           <span class="num item-amount">${formatYen(item.amount)}</span>
           <button type="button" class="btn-edit-text" data-action="edit-var" data-id="${item.id}">編集</button>
           <button type="button" class="btn-danger-text" data-action="delete-var" data-id="${item.id}">削除</button>
@@ -528,7 +529,7 @@ function renderHistoryList(history) {
           収入 ${formatYen(entry.totalIncome)} / 支出 ${formatYen(entry.totalExpense)}
         </div>
       </div>
-      <div class="list-left">
+      <div class="list-left list-actions">
         <div class="amount-stack">
           <span class="history-save-label">貯蓄・残高</span>
           <span class="num item-amount">${formatYen(entry.savedAmount)}</span>
@@ -638,9 +639,5 @@ export function insertVariableAtCursor(inputEl, varText) {
  * バックアップ書き出し・復元結果のメッセージを画面に表示します。
  */
 export function showBackupFeedback(message, isError = false) {
-  const msgEl = byId('backup-status-msg');
-  if (!msgEl) return;
-  msgEl.textContent = message;
-  msgEl.classList.toggle('is-error', Boolean(isError));
-  msgEl.hidden = !message;
+  setStatusMessage('backup-status-msg', message, isError);
 }

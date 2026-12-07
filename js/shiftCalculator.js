@@ -17,7 +17,7 @@ import {
   SHIFT_COLORS,
   WEEKDAY_LABELS_JA,
   getCurrentYearMonth
-} from './constants.js?v=16';
+} from './constants.js?v=17';
 
 const MINUTES_PER_DAY = 24 * 60;
 
@@ -59,6 +59,21 @@ export function parseTimeToMinutes(timeStr) {
     return null;
   }
   return hours * 60 + minutes;
+}
+
+/**
+ * `"HH:MM"` 形式の時刻文字列を検証し、ゼロ埋めした `"HH:MM"` に整えます。
+ * 不正な形式の場合は null を返します。
+ *
+ * @param {unknown} value
+ * @returns {string|null}
+ */
+export function normalizeTimeString(value) {
+  const mins = parseTimeToMinutes(value);
+  if (mins === null) return null;
+  const hours = Math.floor(mins / 60);
+  const minutes = mins % 60;
+  return `${String(hours).padStart(2, '0')}:${String(minutes).padStart(2, '0')}`;
 }
 
 /**
@@ -106,6 +121,27 @@ export function parseYearMonth(ymStr) {
  */
 export function formatYearMonth(year, month) {
   return `${year}-${String(month).padStart(2, '0')}`;
+}
+
+/**
+ * 年月文字列を安全な `"YYYY-MM"` 形式に正規化します。
+ *
+ * @param {unknown} ymStr
+ * @returns {string}
+ */
+export function normalizeYearMonth(ymStr) {
+  const { year, month } = parseYearMonth(ymStr);
+  return formatYearMonth(year, month);
+}
+
+/**
+ * カレンダーシフト配列を日付昇順・ID昇順で破壊的に並び替えます。
+ *
+ * @param {Array} shifts
+ * @returns {Array}
+ */
+export function sortCalendarShifts(shifts) {
+  return shifts.sort((a, b) => a.date.localeCompare(b.date) || (a.id - b.id));
 }
 
 /**
@@ -174,10 +210,7 @@ export function formatDateHeadingJa(dateStr) {
  * @returns {string}
  */
 export function getDefaultSelectedDateForMonth(ymStr, today = new Date()) {
-  const safeYm = (() => {
-    const parsed = parseYearMonth(ymStr);
-    return formatYearMonth(parsed.year, parsed.month);
-  })();
+  const safeYm = normalizeYearMonth(ymStr);
   if (safeYm === getCurrentYearMonth(today)) {
     return `${safeYm}-${String(today.getDate()).padStart(2, '0')}`;
   }
@@ -375,6 +408,19 @@ export function buildCalendarCells(ymStr, calendarShifts, wage = 0, timeUnit = D
   return cells;
 }
 
+function extractShiftCalcContext(studentProfile) {
+  const inc = studentProfile?.income || {};
+  return {
+    wage: Math.max(0, Number(inc.wage) || 0),
+    timeUnit: normalizeTimeUnit(inc.timeUnit),
+    bonusOpts: {
+      enableNightBonus: inc.enableNightBonus !== false,
+      enableOvertimeBonus: inc.enableOvertimeBonus !== false
+    },
+    shiftMonth: normalizeYearMonth(studentProfile?.shiftMonth)
+  };
+}
+
 /**
  * 表示中の月より前（同じ年の1月〜前月）にカレンダーへ登録されているシフト支給合計を算出します。
  *
@@ -382,17 +428,9 @@ export function buildCalendarCells(ymStr, calendarShifts, wage = 0, timeUnit = D
  * @returns {{ year: number, priorGross: number, priorMonthCount: number, priorShiftCount: number }}
  */
 export function calcPriorYearShiftGross(studentProfile) {
-  const inc = studentProfile?.income || {};
-  const wage = Math.max(0, Number(inc.wage) || 0);
-  const timeUnit = normalizeTimeUnit(inc.timeUnit);
-  const bonusOpts = {
-    enableNightBonus: inc.enableNightBonus !== false,
-    enableOvertimeBonus: inc.enableOvertimeBonus !== false
-  };
-
-  const parsedYm = parseYearMonth(studentProfile?.shiftMonth);
-  const shiftMonth = formatYearMonth(parsedYm.year, parsedYm.month);
-  const yearPrefix = `${parsedYm.year}-`;
+  const { wage, timeUnit, bonusOpts, shiftMonth } = extractShiftCalcContext(studentProfile);
+  const year = Number(shiftMonth.slice(0, 4));
+  const yearPrefix = `${year}-`;
 
   const rawCalendarShifts = Array.isArray(studentProfile?.calendarShifts)
     ? studentProfile.calendarShifts
@@ -415,7 +453,7 @@ export function calcPriorYearShiftGross(studentProfile) {
   });
 
   return {
-    year: parsedYm.year,
+    year,
     priorGross,
     priorMonthCount: months.size,
     priorShiftCount
@@ -430,16 +468,7 @@ export function calcPriorYearShiftGross(studentProfile) {
  * @returns {object}
  */
 export function calcStudentShiftSummary(studentProfile) {
-  const inc = studentProfile?.income || {};
-  const wage = Math.max(0, Number(inc.wage) || 0);
-  const timeUnit = normalizeTimeUnit(inc.timeUnit);
-  const bonusOpts = {
-    enableNightBonus: inc.enableNightBonus !== false,
-    enableOvertimeBonus: inc.enableOvertimeBonus !== false
-  };
-
-  const parsedYm = parseYearMonth(studentProfile?.shiftMonth);
-  const shiftMonth = formatYearMonth(parsedYm.year, parsedYm.month);
+  const { wage, timeUnit, bonusOpts, shiftMonth } = extractShiftCalcContext(studentProfile);
   const monthPrefix = `${shiftMonth}-`;
 
   const rawCalendarShifts = Array.isArray(studentProfile?.calendarShifts)

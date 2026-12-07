@@ -11,6 +11,7 @@ import {
   APP_MODES,
   STORAGE_KEY,
   THEME_STORAGE_KEY,
+  SHIFT_ZOOM_STORAGE_KEY,
   APP_THEMES,
   GUIDE_DISMISSED_KEYS,
   MAX_DAYS_IN_MONTH,
@@ -20,18 +21,22 @@ import {
   SHIFT_DEDUCTION_TYPES,
   SHIFT_ADJUSTMENT_SIGNS,
   SHIFT_COLORS,
+  normalizeMode,
   getCurrentYearMonth,
   createDefaultData,
   createStudentDefaultProfile,
   createWorkerDefaultProfile
-} from './constants.js?v=16';
+} from './constants.js?v=17';
 import {
   isValidDateString,
   parseYearMonth,
   formatYearMonth,
+  normalizeYearMonth,
+  normalizeTimeString,
+  sortCalendarShifts,
   normalizeShiftColor,
   normalizeHourlyWage
-} from './shiftCalculator.js?v=16';
+} from './shiftCalculator.js?v=17';
 
 let lastGeneratedId = 0;
 
@@ -53,8 +58,31 @@ export function generateId() {
  * @returns {object}
  */
 export function getActiveProfile(appData) {
-  const mode = appData?.mode === APP_MODES.WORKER ? APP_MODES.WORKER : APP_MODES.STUDENT;
-  return appData.profiles[mode];
+  return appData.profiles[normalizeMode(appData?.mode)];
+}
+
+function readStorage(key) {
+  try {
+    return localStorage.getItem(key);
+  } catch {
+    return null;
+  }
+}
+
+function writeStorage(key, value) {
+  try {
+    localStorage.setItem(key, value);
+  } catch {
+    // プライベートブラウズや容量制限時でも画面操作を継続させる
+  }
+}
+
+function removeStorage(key) {
+  try {
+    localStorage.removeItem(key);
+  } catch {
+    // 保存できない環境でも画面操作を止めない
+  }
 }
 
 function resolveId(rawId) {
@@ -131,16 +159,6 @@ function normalizeProfileLists(raw, defaults) {
     : defaults.history;
 
   return { fixedExpenses, varExpenses, formulas, history };
-}
-
-/** `"HH:MM"` 形式の時刻文字列を検証し、ゼロ埋めした `"HH:MM"` に整えます */
-function normalizeTimeString(value) {
-  const match = /^(\d{1,2}):(\d{2})$/.exec(String(value ?? '').trim());
-  if (!match) return null;
-  const hours = Number(match[1]);
-  const minutes = Number(match[2]);
-  if (hours < 0 || hours > 23 || minutes < 0 || minutes > 59) return null;
-  return `${String(hours).padStart(2, '0')}:${String(minutes).padStart(2, '0')}`;
 }
 
 /** 開始分数と勤務分数から終了時刻 `"HH:MM"` を作ります */
@@ -252,7 +270,7 @@ function convertLegacyShiftsToCalendar(legacyShifts, shiftMonth) {
     }
   });
 
-  calendarShifts.sort((a, b) => a.date.localeCompare(b.date) || (a.id - b.id));
+  sortCalendarShifts(calendarShifts);
   return { shiftTemplates, calendarShifts };
 }
 
@@ -271,14 +289,28 @@ function normalizeStudentProfile(raw) {
   const timeUnit = SHIFT_TIME_UNITS.includes(rawUnit) ? rawUnit : DEFAULT_SHIFT_TIME_UNIT;
 
   // 表示中・集計対象の年月（"YYYY-MM"）を検証
-  const parsedMonth = parseYearMonth(raw.shiftMonth);
   const shiftMonth = typeof raw.shiftMonth === 'string' && /^\d{4}-(0[1-9]|1[0-2])$/.test(raw.shiftMonth)
-    ? formatYearMonth(parsedMonth.year, parsedMonth.month)
+    ? normalizeYearMonth(raw.shiftMonth)
     : getCurrentYearMonth();
 
   const hasCalendarShifts = Array.isArray(raw.calendarShifts);
   const hasLegacyShifts = Array.isArray(raw.shifts);
   const legacyHours = toFiniteNumber(rawIncome.hours, 50, 0);
+
+  const normalizeShiftBase = (item) => {
+    const startTime = normalizeTimeString(item.startTime);
+    const endTime = normalizeTimeString(item.endTime);
+    if (!startTime || !endTime) return null;
+    return {
+      id: resolveId(item.id),
+      label: String(item.label || 'シフト').trim() || 'シフト',
+      startTime,
+      endTime,
+      breakMinutes: Math.round(toFiniteNumber(item.breakMinutes, 0, 0, 720)),
+      hourlyWage: normalizeHourlyWage(item.hourlyWage),
+      color: normalizeShiftColor(item.color)
+    };
+  };
 
   let shiftTemplates;
   let calendarShifts;
@@ -288,43 +320,24 @@ function normalizeStudentProfile(raw) {
     shiftTemplates = Array.isArray(raw.shiftTemplates)
       ? raw.shiftTemplates
           .filter((item) => item && typeof item === 'object')
-          .map((item) => {
-            const startTime = normalizeTimeString(item.startTime);
-            const endTime = normalizeTimeString(item.endTime);
-            if (!startTime || !endTime) return null;
-            return {
-              id: resolveId(item.id),
-              label: String(item.label || 'シフト').trim() || 'シフト',
-              startTime,
-              endTime,
-              breakMinutes: Math.round(toFiniteNumber(item.breakMinutes, 0, 0, 720)),
-              hourlyWage: normalizeHourlyWage(item.hourlyWage),
-              color: normalizeShiftColor(item.color)
-            };
-          })
+          .map((item) => normalizeShiftBase(item))
           .filter(Boolean)
       : defaults.shiftTemplates;
 
-    calendarShifts = raw.calendarShifts
-      .filter((item) => item && typeof item === 'object')
-      .map((item) => {
-        const startTime = normalizeTimeString(item.startTime);
-        const endTime = normalizeTimeString(item.endTime);
-        if (!isValidDateString(item.date) || !startTime || !endTime) return null;
-        return {
-          id: resolveId(item.id),
-          date: item.date,
-          templateId: item.templateId ?? null,
-          label: String(item.label || 'シフト').trim() || 'シフト',
-          startTime,
-          endTime,
-          breakMinutes: Math.round(toFiniteNumber(item.breakMinutes, 0, 0, 720)),
-          hourlyWage: normalizeHourlyWage(item.hourlyWage),
-          color: normalizeShiftColor(item.color)
-        };
-      })
-      .filter(Boolean)
-      .sort((a, b) => a.date.localeCompare(b.date) || (a.id - b.id));
+    calendarShifts = sortCalendarShifts(
+      raw.calendarShifts
+        .filter((item) => item && typeof item === 'object' && isValidDateString(item.date))
+        .map((item) => {
+          const base = normalizeShiftBase(item);
+          if (!base) return null;
+          return {
+            ...base,
+            date: item.date,
+            templateId: item.templateId ?? null
+          };
+        })
+        .filter(Boolean)
+    );
   } else if (hasLegacyShifts) {
     // 旧（v11 リスト形式）からカレンダー＆テンプレート形式へ自動移行
     const converted = convertLegacyShiftsToCalendar(raw.shifts, shiftMonth);
@@ -487,7 +500,7 @@ export function normalizeAppData(raw) {
     return defaults;
   }
 
-  const mode = raw.mode === APP_MODES.WORKER ? APP_MODES.WORKER : APP_MODES.STUDENT;
+  const mode = normalizeMode(raw.mode);
 
   // 新形式（profiles.student / profiles.worker）の場合
   if (raw.profiles && typeof raw.profiles === 'object') {
@@ -527,7 +540,7 @@ export function normalizeAppData(raw) {
  */
 export function loadAppData() {
   try {
-    const raw = localStorage.getItem(STORAGE_KEY);
+    const raw = readStorage(STORAGE_KEY);
     if (!raw) return createDefaultData();
     return normalizeAppData(JSON.parse(raw));
   } catch {
@@ -542,7 +555,7 @@ export function loadAppData() {
  */
 export function saveAppData(data) {
   try {
-    localStorage.setItem(STORAGE_KEY, JSON.stringify(data));
+    writeStorage(STORAGE_KEY, JSON.stringify(data));
   } catch {
     // プライベートブラウズや容量制限時でも画面操作を継続させる
   }
@@ -555,12 +568,7 @@ export function saveAppData(data) {
  * @returns {boolean}
  */
 export function isGuideDismissed(mode = APP_MODES.STUDENT) {
-  const safeMode = mode === APP_MODES.WORKER ? APP_MODES.WORKER : APP_MODES.STUDENT;
-  try {
-    return localStorage.getItem(GUIDE_DISMISSED_KEYS[safeMode]) === '1';
-  } catch {
-    return false;
-  }
+  return readStorage(GUIDE_DISMISSED_KEYS[normalizeMode(mode)]) === '1';
 }
 
 /**
@@ -570,16 +578,11 @@ export function isGuideDismissed(mode = APP_MODES.STUDENT) {
  * @param {boolean} dismissed
  */
 export function setGuideDismissed(mode, dismissed) {
-  const safeMode = mode === APP_MODES.WORKER ? APP_MODES.WORKER : APP_MODES.STUDENT;
-  const key = GUIDE_DISMISSED_KEYS[safeMode];
-  try {
-    if (dismissed) {
-      localStorage.setItem(key, '1');
-    } else {
-      localStorage.removeItem(key);
-    }
-  } catch {
-    // 保存できない環境でも画面操作を止めない
+  const key = GUIDE_DISMISSED_KEYS[normalizeMode(mode)];
+  if (dismissed) {
+    writeStorage(key, '1');
+  } else {
+    removeStorage(key);
   }
 }
 
@@ -589,12 +592,8 @@ export function setGuideDismissed(mode, dismissed) {
  * @returns {string}
  */
 export function loadThemePreference() {
-  try {
-    const raw = localStorage.getItem(THEME_STORAGE_KEY);
-    return Object.values(APP_THEMES).includes(raw) ? raw : APP_THEMES.LIGHT;
-  } catch {
-    return APP_THEMES.LIGHT;
-  }
+  const raw = readStorage(THEME_STORAGE_KEY);
+  return Object.values(APP_THEMES).includes(raw) ? raw : APP_THEMES.LIGHT;
 }
 
 /**
@@ -604,11 +603,25 @@ export function loadThemePreference() {
  */
 export function saveThemePreference(theme) {
   const safeTheme = Object.values(APP_THEMES).includes(theme) ? theme : APP_THEMES.LIGHT;
-  try {
-    localStorage.setItem(THEME_STORAGE_KEY, safeTheme);
-  } catch {
-    // 保存できない環境でも画面操作を止めない
-  }
+  writeStorage(THEME_STORAGE_KEY, safeTheme);
+}
+
+/**
+ * シフトカレンダーの拡大表示設定を読み込みます。
+ *
+ * @returns {boolean}
+ */
+export function loadShiftZoomPreference() {
+  return readStorage(SHIFT_ZOOM_STORAGE_KEY) === '1';
+}
+
+/**
+ * シフトカレンダーの拡大表示設定を localStorage に保存します。
+ *
+ * @param {boolean} isZoomed
+ */
+export function saveShiftZoomPreference(isZoomed) {
+  writeStorage(SHIFT_ZOOM_STORAGE_KEY, isZoomed ? '1' : '0');
 }
 
 /**

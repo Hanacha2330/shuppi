@@ -6,9 +6,9 @@
  * スマホ向けインストール案内モーダルの開閉と背面スクロールロックを一元管理します。
  */
 
-import { APP_VERSION, APP_MODES, APP_THEMES, MODE_GUIDE_CONTENT } from './constants.js?v=16';
-import { isGuideDismissed, loadThemePreference } from './storage.js?v=16';
-import { byId } from './domUtils.js?v=16';
+import { APP_VERSION, APP_MODES, APP_THEMES, MODE_GUIDE_CONTENT, normalizeMode } from './constants.js?v=17';
+import { isGuideDismissed, loadThemePreference } from './storage.js?v=17';
+import { byId } from './domUtils.js?v=17';
 
 /** 設定モーダルが開いているかを返します */
 export function isSettingsOpen() {
@@ -49,6 +49,34 @@ export function syncModalScrollLock() {
     'modal-open',
     isSettingsOpen() || isGuideOpen() || isInstallModalOpen() || isEditModalOpen() || isAuthModalOpen()
   );
+}
+
+/**
+ * 指定したモーダル以外の開いているモーダルをまとめて閉じます。
+ *
+ * @param {string|null} [exceptModalId]
+ * @param {string} [mode]
+ */
+export function closeOtherModals(exceptModalId = null, mode = APP_MODES.STUDENT) {
+  if (exceptModalId !== 'settings-modal' && isSettingsOpen()) setSettingsVisible(false, mode);
+  if (exceptModalId !== 'usage-guide' && isGuideOpen()) setGuideVisible(false, mode);
+  if (exceptModalId !== 'install-modal' && isInstallModalOpen()) setInstallModalVisible(false);
+  if (exceptModalId !== 'edit-modal' && isEditModalOpen()) setEditModalVisible(false);
+  if (exceptModalId !== 'auth-modal' && isAuthModalOpen()) setAuthModalVisible(false);
+}
+
+/**
+ * モーダルの暗い背景（オーバーレイ）をクリックしたときに閉じる処理を共通登録します。
+ *
+ * @param {string} modalId
+ * @param {() => void} onClose
+ */
+export function bindModalBackdropClose(modalId, onClose) {
+  byId(modalId)?.addEventListener('click', (event) => {
+    if (event.target.id === modalId) {
+      onClose();
+    }
+  });
 }
 
 /**
@@ -94,7 +122,7 @@ export function renderThemeSelector(theme) {
  * @param {string} mode
  */
 export function renderSettingsState(mode) {
-  const safeMode = mode === APP_MODES.WORKER ? APP_MODES.WORKER : APP_MODES.STUDENT;
+  const safeMode = normalizeMode(mode);
 
   document.querySelectorAll('#mode-selector .mode-card[data-mode]').forEach((card) => {
     const isActive = card.dataset.mode === safeMode;
@@ -126,7 +154,7 @@ export function renderSettingsState(mode) {
  * @param {string} mode
  */
 export function renderGuideContent(mode) {
-  const safeMode = mode === APP_MODES.WORKER ? APP_MODES.WORKER : APP_MODES.STUDENT;
+  const safeMode = normalizeMode(mode);
   const content = MODE_GUIDE_CONTENT[safeMode];
 
   const badgeEl = byId('usage-guide-badge');

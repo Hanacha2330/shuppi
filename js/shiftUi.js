@@ -6,16 +6,16 @@
  * 日別シフト編集・保存済みシフト選択・まかない/交通費差し引きを描画します。
  */
 
-import { SHIFT_DEDUCTION_TYPES, SHIFT_ADJUSTMENT_SIGNS } from './constants.js?v=16';
-import { formatYen } from './calculator.js?v=16';
-import { byId, setText, escapeHtml } from './domUtils.js?v=16';
+import { SHIFT_DEDUCTION_TYPES, SHIFT_ADJUSTMENT_SIGNS, getTodayDateString } from './constants.js?v=17';
+import { formatYen } from './calculator.js?v=17';
+import { byId, setText, escapeHtml } from './domUtils.js?v=17';
 import {
   formatYearMonthJa,
   formatDateHeadingJa,
   formatDurationMinutes,
   getDefaultSelectedDateForMonth,
   matchesShiftTemplate
-} from './shiftCalculator.js?v=16';
+} from './shiftCalculator.js?v=17';
 
 function formatDeductionAmount(amount) {
   return amount > 0 ? `-${formatYen(amount)}` : '¥0';
@@ -89,8 +89,7 @@ function renderCalendarGrid(shiftSummary, selectedDate) {
   const gridEl = byId('shift-calendar-grid');
   if (!gridEl) return;
 
-  const now = new Date();
-  const todayStr = `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, '0')}-${String(now.getDate()).padStart(2, '0')}`;
+  const todayStr = getTodayDateString();
 
   gridEl.innerHTML = shiftSummary.calendarCells.map((cell) => {
     if (cell.isEmpty) {
@@ -107,9 +106,12 @@ function renderCalendarGrid(shiftSummary, selectedDate) {
     const visibleShifts = cell.shifts.slice(0, 2);
     const hiddenCount = cell.shifts.length - visibleShifts.length;
     const pillsHtml = visibleShifts.map((s) => `
-      <span class="cal-shift-pill shift-color-${s.color}">${escapeHtml(s.label)}</span>
+      <span class="cal-shift-pill shift-color-${s.color}">
+        <span class="cal-shift-label">${escapeHtml(s.label)}</span>
+        <span class="cal-shift-time num">${escapeHtml(s.startTime)}〜${escapeHtml(s.endTime)}</span>
+      </span>
     `).join('');
-    const moreHtml = hiddenCount > 0 ? `<span class="cal-shift-more num">+${hiddenCount}</span>` : '';
+    const moreHtml = hiddenCount > 0 ? `<span class="cal-shift-more num">+${hiddenCount}件</span>` : '';
     const dayPayHtml = cell.dayPay > 0
       ? `<span class="cal-day-pay num">${formatYen(cell.dayPay)}</span>`
       : '';
@@ -125,39 +127,9 @@ function renderCalendarGrid(shiftSummary, selectedDate) {
 }
 
 /**
- * 3. 選択日のシフト明細と、保存済みシフトからのワンタップ選択リストを描画します。
+ * 保存したシフト内容（ワンタップで選択できるテンプレートリスト）を描画します。
  */
-function renderSelectedDayEditor(shiftSummary, selectedDate) {
-  const dayShifts = shiftSummary.monthShiftDetails.filter((s) => s.date === selectedDate);
-  const dayTotalPay = dayShifts.reduce((sum, s) => sum + s.pay, 0);
-
-  setText('selected-day-label', `${formatDateHeadingJa(selectedDate) || selectedDate} のシフト`);
-  setText('selected-day-pay', dayTotalPay > 0 ? `合計 ${formatYen(dayTotalPay)}` : '登録なし');
-
-  const dayListEl = byId('selected-day-list');
-  if (dayListEl) {
-    if (dayShifts.length === 0) {
-      dayListEl.innerHTML = '<div class="empty-state">この日のシフトはまだありません（下から選んで追加できます）</div>';
-    } else {
-      dayListEl.innerHTML = dayShifts.map((s) => `
-        <div class="list-item">
-          <div class="list-left">
-            <span class="shift-dot shift-color-${s.color}" aria-hidden="true"></span>
-            <div>
-              <div class="shift-item-title">${escapeHtml(s.label)}</div>
-              <div class="shift-item-meta num">${escapeHtml(formatShiftMetaText(s, shiftSummary.timeUnit))}</div>
-            </div>
-          </div>
-          <div class="list-left">
-            <span class="num item-amount">${formatYen(s.pay)}</span>
-            <button type="button" class="btn-danger-text" data-action="delete-cal-shift" data-id="${s.id}">削除</button>
-          </div>
-        </div>
-      `).join('');
-    }
-  }
-
-  // 保存したシフト内容（次回以降もワンタップで選択できるリスト）
+function renderSavedTemplatesList(shiftSummary, dayShifts) {
   const tplListEl = byId('saved-shift-templates');
   if (!tplListEl) return;
 
@@ -195,6 +167,42 @@ function renderSelectedDayEditor(shiftSummary, selectedDate) {
       </div>
     `;
   }).join('');
+}
+
+/**
+ * 3. 選択日のシフト明細と、保存済みシフトからのワンタップ選択リストを描画します。
+ */
+function renderSelectedDayEditor(shiftSummary, selectedDate) {
+  const dayShifts = shiftSummary.monthShiftDetails.filter((s) => s.date === selectedDate);
+  const dayTotalPay = dayShifts.reduce((sum, s) => sum + s.pay, 0);
+
+  setText('selected-day-label', `${formatDateHeadingJa(selectedDate) || selectedDate} のシフト`);
+  setText('selected-day-pay', dayTotalPay > 0 ? `合計 ${formatYen(dayTotalPay)}` : '登録なし');
+
+  const dayListEl = byId('selected-day-list');
+  if (dayListEl) {
+    if (dayShifts.length === 0) {
+      dayListEl.innerHTML = '<div class="empty-state">この日のシフトはまだありません（下から選んで追加できます）</div>';
+    } else {
+      dayListEl.innerHTML = dayShifts.map((s) => `
+        <div class="list-item">
+          <div class="list-left">
+            <span class="shift-dot shift-color-${s.color}" aria-hidden="true"></span>
+            <div>
+              <div class="shift-item-title">${escapeHtml(s.label)}</div>
+              <div class="shift-item-meta num">${escapeHtml(formatShiftMetaText(s, shiftSummary.timeUnit))}</div>
+            </div>
+          </div>
+          <div class="list-left list-actions">
+            <span class="num item-amount">${formatYen(s.pay)}</span>
+            <button type="button" class="btn-danger-text" data-action="delete-cal-shift" data-id="${s.id}">削除</button>
+          </div>
+        </div>
+      `).join('');
+    }
+  }
+
+  renderSavedTemplatesList(shiftSummary, dayShifts);
 }
 
 /**
@@ -239,7 +247,7 @@ function renderDeductionsList(shiftSummary) {
             <div class="shift-item-meta num">${escapeHtml(typeTag)}</div>
           </div>
         </label>
-        <div class="list-left">
+        <div class="list-left list-actions">
           <span class="num item-amount ${amountCls}">${amountText}</span>
           <button type="button" class="btn-danger-text" data-action="delete-deduction" data-id="${item.id}">削除</button>
         </div>
@@ -279,6 +287,19 @@ export function renderStudentShiftSection(metrics, shiftUiState = {}) {
 
   renderStampBar(shiftSummary, shiftUiState.activeStamp || 'select');
   renderCalendarGrid(shiftSummary, selectedDate);
+
+  const isZoomed = Boolean(shiftUiState.isZoomed);
+  const wrapEl = byId('shift-calendar-wrap');
+  if (wrapEl) {
+    wrapEl.classList.toggle('is-zoomed', isZoomed);
+  }
+  const zoomBtn = byId('btn-shift-zoom');
+  if (zoomBtn) {
+    zoomBtn.textContent = isZoomed ? '標準表示' : '拡大表示';
+    zoomBtn.setAttribute('aria-pressed', String(isZoomed));
+    zoomBtn.classList.toggle('is-active', isZoomed);
+  }
+
   renderSelectedDayEditor(shiftSummary, selectedDate);
 
   const formEl = byId('shift-form');

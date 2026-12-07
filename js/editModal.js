@@ -6,17 +6,17 @@
  * 項目の種別（fixed / var / template）に応じた入力欄を切り替えて保存します。
  */
 
-import { getTodayDateString } from './constants.js?v=16';
-import { getActiveProfile } from './storage.js?v=16';
+import { getTodayDateString } from './constants.js?v=17';
+import { getActiveProfile } from './storage.js?v=17';
 import {
   normalizeShiftColor,
   normalizeHourlyWage,
   parseTimeToMinutes,
   isValidDateString,
   matchesShiftTemplate
-} from './shiftCalculator.js?v=16';
-import { setEditModalVisible } from './modals.js?v=16';
-import { byId, readNumberInput } from './domUtils.js?v=16';
+} from './shiftCalculator.js?v=17';
+import { setEditModalVisible, bindModalBackdropClose } from './modals.js?v=17';
+import { byId, readNumberInput } from './domUtils.js?v=17';
 
 /** 現在編集モーダルで開いている対象種別とID */
 const editState = {
@@ -98,6 +98,74 @@ export function openEditModal(appData, type, id) {
   }
 }
 
+function saveFixedEdit(profile) {
+  const item = profile.fixedExpenses.find((entry) => entry.id === editState.id);
+  const name = byId('edit-fixed-name')?.value.trim();
+  const amount = Number(byId('edit-fixed-amount')?.value);
+  if (!item || !name || !Number.isFinite(amount) || amount <= 0) return false;
+
+  item.name = name;
+  item.amount = Math.round(amount);
+  return true;
+}
+
+function saveVarEdit(profile) {
+  const item = profile.varExpenses.find((entry) => entry.id === editState.id);
+  const rawDate = byId('edit-var-date')?.value.trim();
+  const cat = byId('edit-var-cat')?.value;
+  const memo = byId('edit-var-memo')?.value.trim() || '';
+  const amount = Number(byId('edit-var-amount')?.value);
+  if (!item || !Number.isFinite(amount) || amount <= 0) return false;
+
+  item.date = isValidDateString(rawDate) ? rawDate : '';
+  if (cat) item.category = cat;
+  item.memo = memo;
+  item.amount = Math.round(amount);
+  return true;
+}
+
+function saveTemplateEdit(appData) {
+  const stu = appData.profiles.student;
+  const tpl = stu.shiftTemplates.find((entry) => entry.id === editState.id);
+  if (!tpl) return false;
+
+  const label = byId('edit-tpl-label')?.value.trim() || 'シフト';
+  const color = normalizeShiftColor(byId('edit-tpl-color')?.value);
+  const startTime = byId('edit-tpl-start')?.value.trim();
+  const endTime = byId('edit-tpl-end')?.value.trim();
+  const startMin = parseTimeToMinutes(startTime);
+  const endMin = parseTimeToMinutes(endTime);
+  if (startMin === null || endMin === null || startMin === endMin) return false;
+
+  const breakMinutes = Math.round(readNumberInput('edit-tpl-break', { min: 0, max: 720, fallback: 0 }));
+  const hourlyWage = normalizeHourlyWage(byId('edit-tpl-wage')?.value);
+  const shouldSyncMonth = Boolean(byId('edit-tpl-sync-month')?.checked);
+  const prevSnapshot = { ...tpl };
+
+  tpl.label = label;
+  tpl.color = color;
+  tpl.startTime = startTime;
+  tpl.endTime = endTime;
+  tpl.breakMinutes = breakMinutes;
+  tpl.hourlyWage = hourlyWage;
+
+  if (shouldSyncMonth) {
+    const monthPrefix = `${stu.shiftMonth}-`;
+    stu.calendarShifts.forEach((calShift) => {
+      if (calShift.date.startsWith(monthPrefix) && matchesShiftTemplate(calShift, prevSnapshot)) {
+        calShift.templateId = tpl.id;
+        calShift.label = tpl.label;
+        calShift.color = tpl.color;
+        calShift.startTime = tpl.startTime;
+        calShift.endTime = tpl.endTime;
+        calShift.breakMinutes = tpl.breakMinutes;
+        calShift.hourlyWage = tpl.hourlyWage;
+      }
+    });
+  }
+  return true;
+}
+
 /**
  * 共通編集モーダルの保存・キャンセル・閉じるイベントを登録します。
  *
@@ -107,85 +175,23 @@ export function openEditModal(appData, type, id) {
 export function bindEditModalActions(getAppData, onCommit) {
   byId('btn-close-edit')?.addEventListener('click', closeEditModal);
   byId('btn-cancel-edit')?.addEventListener('click', closeEditModal);
-  byId('edit-modal')?.addEventListener('click', (event) => {
-    if (event.target.id === 'edit-modal') closeEditModal();
-  });
+  bindModalBackdropClose('edit-modal', closeEditModal);
 
   byId('edit-item-form')?.addEventListener('submit', (event) => {
     event.preventDefault();
     const appData = getAppData();
     const profile = getActiveProfile(appData);
 
+    let saved = false;
     if (editState.type === 'fixed') {
-      const item = profile.fixedExpenses.find((entry) => entry.id === editState.id);
-      const name = byId('edit-fixed-name')?.value.trim();
-      const amount = Number(byId('edit-fixed-amount')?.value);
-      if (!item || !name || !Number.isFinite(amount) || amount <= 0) return;
-
-      item.name = name;
-      item.amount = Math.round(amount);
-      closeEditModal();
-      onCommit();
-      return;
+      saved = saveFixedEdit(profile);
+    } else if (editState.type === 'var') {
+      saved = saveVarEdit(profile);
+    } else if (editState.type === 'template') {
+      saved = saveTemplateEdit(appData);
     }
 
-    if (editState.type === 'var') {
-      const item = profile.varExpenses.find((entry) => entry.id === editState.id);
-      const rawDate = byId('edit-var-date')?.value.trim();
-      const cat = byId('edit-var-cat')?.value;
-      const memo = byId('edit-var-memo')?.value.trim() || '';
-      const amount = Number(byId('edit-var-amount')?.value);
-      if (!item || !Number.isFinite(amount) || amount <= 0) return;
-
-      item.date = isValidDateString(rawDate) ? rawDate : '';
-      if (cat) item.category = cat;
-      item.memo = memo;
-      item.amount = Math.round(amount);
-      closeEditModal();
-      onCommit();
-      return;
-    }
-
-    if (editState.type === 'template') {
-      const stu = appData.profiles.student;
-      const tpl = stu.shiftTemplates.find((entry) => entry.id === editState.id);
-      if (!tpl) return;
-
-      const label = byId('edit-tpl-label')?.value.trim() || 'シフト';
-      const color = normalizeShiftColor(byId('edit-tpl-color')?.value);
-      const startTime = byId('edit-tpl-start')?.value.trim();
-      const endTime = byId('edit-tpl-end')?.value.trim();
-      const startMin = parseTimeToMinutes(startTime);
-      const endMin = parseTimeToMinutes(endTime);
-      if (startMin === null || endMin === null || startMin === endMin) return;
-
-      const breakMinutes = Math.round(readNumberInput('edit-tpl-break', { min: 0, max: 720, fallback: 0 }));
-      const hourlyWage = normalizeHourlyWage(byId('edit-tpl-wage')?.value);
-      const shouldSyncMonth = Boolean(byId('edit-tpl-sync-month')?.checked);
-      const prevSnapshot = { ...tpl };
-
-      tpl.label = label;
-      tpl.color = color;
-      tpl.startTime = startTime;
-      tpl.endTime = endTime;
-      tpl.breakMinutes = breakMinutes;
-      tpl.hourlyWage = hourlyWage;
-
-      if (shouldSyncMonth) {
-        const monthPrefix = `${stu.shiftMonth}-`;
-        stu.calendarShifts.forEach((calShift) => {
-          if (calShift.date.startsWith(monthPrefix) && matchesShiftTemplate(calShift, prevSnapshot)) {
-            calShift.templateId = tpl.id;
-            calShift.label = tpl.label;
-            calShift.color = tpl.color;
-            calShift.startTime = tpl.startTime;
-            calShift.endTime = tpl.endTime;
-            calShift.breakMinutes = tpl.breakMinutes;
-            calShift.hourlyWage = tpl.hourlyWage;
-          }
-        });
-      }
-
+    if (saved) {
       closeEditModal();
       onCommit();
     }

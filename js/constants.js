@@ -7,7 +7,7 @@
  */
 
 /** 画面ヘッダーに表示するアプリバージョン表記 */
-export const APP_VERSION = '1.4.0';
+export const APP_VERSION = '1.5.0';
 
 /** 利用モードを表す定数 */
 export const APP_MODES = {
@@ -15,11 +15,24 @@ export const APP_MODES = {
   WORKER: 'worker'
 };
 
+/**
+ * モード文字列を安全な値（'student' または 'worker'）に正規化します。
+ *
+ * @param {unknown} mode
+ * @returns {'student'|'worker'}
+ */
+export function normalizeMode(mode) {
+  return mode === APP_MODES.WORKER ? APP_MODES.WORKER : APP_MODES.STUDENT;
+}
+
 /** 収支データを localStorage に保存する際のキー名（既存データ互換のため固定） */
 export const STORAGE_KEY = 'campus_wallet_simple_v1';
 
 /** 表示テーマ設定を localStorage に保存する際のキー名 */
 export const THEME_STORAGE_KEY = 'campus_wallet_theme_v1';
+
+/** シフトカレンダーの拡大表示設定を localStorage に保存する際のキー名 */
+export const SHIFT_ZOOM_STORAGE_KEY = 'campus_wallet_shift_zoom_v1';
 
 /** 選択可能な表示テーマ定数 */
 export const APP_THEMES = {
@@ -362,39 +375,29 @@ export function createDefaultCalendarShifts(ymStr, templates) {
   let weekendCount = 0;
   let nextId = 501;
 
+  const buildEntry = (id, dateStr, tpl) => ({
+    id,
+    date: dateStr,
+    templateId: tpl.id,
+    label: tpl.label,
+    startTime: tpl.startTime,
+    endTime: tpl.endTime,
+    breakMinutes: tpl.breakMinutes,
+    hourlyWage: tpl.hourlyWage ?? null,
+    color: tpl.color
+  });
+
   for (let day = 1; day <= daysInMonth; day += 1) {
     const weekday = new Date(year, month - 1, day).getDay();
     const dateStr = `${ymStr}-${String(day).padStart(2, '0')}`;
 
     // 火・木に最大8日「平日夕方」を配置
     if ((weekday === 2 || weekday === 4) && weekdayCount < 8) {
-      const tpl = templates[0];
-      result.push({
-        id: nextId++,
-        date: dateStr,
-        templateId: tpl.id,
-        label: tpl.label,
-        startTime: tpl.startTime,
-        endTime: tpl.endTime,
-        breakMinutes: tpl.breakMinutes,
-        hourlyWage: tpl.hourlyWage ?? null,
-        color: tpl.color
-      });
+      result.push(buildEntry(nextId++, dateStr, templates[0]));
       weekdayCount += 1;
     } else if ((weekday === 0 || weekday === 6) && weekendCount < 4) {
       // 土・日に最大4日「土日ロング」を配置
-      const tpl = templates[1];
-      result.push({
-        id: nextId++,
-        date: dateStr,
-        templateId: tpl.id,
-        label: tpl.label,
-        startTime: tpl.startTime,
-        endTime: tpl.endTime,
-        breakMinutes: tpl.breakMinutes,
-        hourlyWage: tpl.hourlyWage ?? null,
-        color: tpl.color
-      });
+      result.push(buildEntry(nextId++, dateStr, templates[1]));
       weekendCount += 1;
     }
   }
