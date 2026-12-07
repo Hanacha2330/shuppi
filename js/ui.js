@@ -14,10 +14,10 @@ import {
   normalizeMode,
   getCategoriesForMode,
   getFormulaChipsForMode
-} from './constants.js?v=17';
-import { getActiveProfile } from './storage.js?v=17';
-import { renderStudentShiftSection } from './shiftUi.js?v=17';
-import { byId, setText, escapeHtml, syncInputValue, setStatusMessage } from './domUtils.js?v=17';
+} from './constants.js?v=21';
+import { getActiveProfile } from './storage.js?v=21';
+import { renderStudentShiftSection } from './shiftUi.js?v=21';
+import { byId, setText, escapeHtml, syncInputValue, setStatusMessage } from './domUtils.js?v=21';
 import {
   calcMetrics,
   calcWallMetrics,
@@ -28,7 +28,7 @@ import {
   evaluateCustomFormula,
   formatYen,
   formatFormulaValue
-} from './calculator.js?v=17';
+} from './calculator.js?v=21';
 
 const BUDGET_STATUS_TEXT = {
   danger: '予算オーバーしています（目標貯金や出費を調整してください）',

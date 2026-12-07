@@ -23,7 +23,7 @@ import {
   createEmptyProfile,
   getFormulaPresetsForMode,
   getRemainingDaysForCycle
-} from './constants.js?v=17';
+} from './constants.js?v=21';
 import {
   generateId,
   getActiveProfile,
@@ -38,8 +38,8 @@ import {
   saveShiftZoomPreference,
   serializeBackupData,
   parseBackupJson
-} from './storage.js?v=17';
-import { calcMetrics } from './calculator.js?v=17';
+} from './storage.js?v=21';
+import { calcMetrics } from './calculator.js?v=21';
 import {
   normalizeTimeUnit,
   normalizeShiftColor,
@@ -51,9 +51,9 @@ import {
   matchesShiftTemplate,
   sortCalendarShifts,
   calcPriorYearShiftGross
-} from './shiftCalculator.js?v=17';
-import { setupPWA } from './pwa.js?v=17';
-import { setupAuth } from './auth.js?v=17';
+} from './shiftCalculator.js?v=21';
+import { setupPWA } from './pwa.js?v=21';
+import { setupAuth } from './auth.js?v=21';
 import {
   isSettingsOpen,
   isGuideOpen,
@@ -67,16 +67,16 @@ import {
   setGuideVisible,
   setInstallModalVisible,
   setAuthModalVisible
-} from './modals.js?v=17';
-import { openEditModal, closeEditModal, bindEditModalActions } from './editModal.js?v=17';
-import { byId, readNumberInput } from './domUtils.js?v=17';
+} from './modals.js?v=21';
+import { openEditModal, closeEditModal, bindEditModalActions } from './editModal.js?v=21';
+import { byId, readNumberInput, initTimeSelectGroup } from './domUtils.js?v=21';
 import {
   renderApp,
   applyTheme,
   switchTab,
   insertVariableAtCursor,
   showBackupFeedback
-} from './ui.js?v=17';
+} from './ui.js?v=21';
 
 /** アプリ全体で共有する現在のデータ状態 */
 let appData = loadAppData();
@@ -896,6 +896,10 @@ function bindBackupAndResetActions() {
 function init() {
   setupPWA();
   setupAuth({ getCurrentMode: () => appData.mode });
+  initTimeSelectGroup('shift-start', '17:00');
+  initTimeSelectGroup('shift-end', '21:30');
+  initTimeSelectGroup('edit-tpl-start', '17:00');
+  initTimeSelectGroup('edit-tpl-end', '21:30');
   bindThemeActions();
   bindSettingsAndGuideActions();
   bindEditModalActions(() => appData, () => commit());

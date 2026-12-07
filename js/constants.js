@@ -7,7 +7,7 @@
  */
 
 /** 画面ヘッダーに表示するアプリバージョン表記 */
-export const APP_VERSION = '1.5.0';
+export const APP_VERSION = '1.5.2';
 
 /** 利用モードを表す定数 */
 export const APP_MODES = {

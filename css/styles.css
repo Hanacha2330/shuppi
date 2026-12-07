@@ -362,6 +362,25 @@ select:focus {
   border-color: var(--accent);
 }
 
+/* スマホでOS標準の時刻ダイアログが画面切れしない「時・分」2連セレクト */
+.time-select-group {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+
+.time-select {
+  flex: 1 1 0;
+  min-width: 0;
+  text-align: center;
+}
+
+.time-select-sep {
+  flex-shrink: 0;
+  font-weight: 700;
+  color: var(--text-sub);
+}
+
 .btn {
   display: inline-flex;
   align-items: center;

@@ -6,17 +6,17 @@
  * 項目の種別（fixed / var / template）に応じた入力欄を切り替えて保存します。
  */
 
-import { getTodayDateString } from './constants.js?v=17';
-import { getActiveProfile } from './storage.js?v=17';
+import { getTodayDateString } from './constants.js?v=21';
+import { getActiveProfile } from './storage.js?v=21';
 import {
   normalizeShiftColor,
   normalizeHourlyWage,
   parseTimeToMinutes,
   isValidDateString,
   matchesShiftTemplate
-} from './shiftCalculator.js?v=17';
-import { setEditModalVisible, bindModalBackdropClose } from './modals.js?v=17';
-import { byId, readNumberInput } from './domUtils.js?v=17';
+} from './shiftCalculator.js?v=21';
+import { setEditModalVisible, bindModalBackdropClose } from './modals.js?v=21';
+import { byId, readNumberInput, setTimeSelectValue } from './domUtils.js?v=21';
 
 /** 現在編集モーダルで開いている対象種別とID */
 const editState = {
@@ -89,8 +89,8 @@ export function openEditModal(appData, type, id) {
     tplBox.hidden = false;
     byId('edit-tpl-label').value = tpl.label;
     byId('edit-tpl-color').value = tpl.color;
-    byId('edit-tpl-start').value = tpl.startTime;
-    byId('edit-tpl-end').value = tpl.endTime;
+    setTimeSelectValue('edit-tpl-start', tpl.startTime);
+    setTimeSelectValue('edit-tpl-end', tpl.endTime);
     byId('edit-tpl-break').value = String(tpl.breakMinutes);
     byId('edit-tpl-wage').value = tpl.hourlyWage ? String(tpl.hourlyWage) : '';
     byId('edit-tpl-sync-month').checked = true;

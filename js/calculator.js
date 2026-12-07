@@ -15,10 +15,10 @@ import {
   WALL_WARN_PERCENT,
   getCategoriesForMode,
   getTodayDateString
-} from './constants.js?v=17';
-import { getActiveProfile } from './storage.js?v=17';
-import { evaluateMathExpression } from './formulaParser.js?v=17';
-import { calcStudentShiftSummary } from './shiftCalculator.js?v=17';
+} from './constants.js?v=21';
+import { getActiveProfile } from './storage.js?v=21';
+import { evaluateMathExpression } from './formulaParser.js?v=21';
+import { calcStudentShiftSummary } from './shiftCalculator.js?v=21';
 
 /**
  * 総務省のふるさと納税上限額目安表をベースにした簡易早見テーブル。

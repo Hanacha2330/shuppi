@@ -92,3 +92,66 @@ export function setStatusMessage(id, message, isError = false) {
   el.classList.toggle('is-error', Boolean(isError));
   el.hidden = text === '';
 }
+
+function populateTimeOptions(selectEl, count, unitSuffix) {
+  if (!selectEl || selectEl.options.length > 0) return;
+  for (let i = 0; i < count; i += 1) {
+    const val = String(i).padStart(2, '0');
+    const opt = document.createElement('option');
+    opt.value = val;
+    opt.textContent = `${val}${unitSuffix}`;
+    selectEl.appendChild(opt);
+  }
+}
+
+/**
+ * 時（00〜23）と分（00〜59）のプルダウンおよび隠しフィールドへ "HH:MM" を反映します。
+ *
+ * @param {string} baseId
+ * @param {string} [timeStr]
+ */
+export function setTimeSelectValue(baseId, timeStr = '09:00') {
+  const match = /^(\d{1,2}):(\d{2})$/.exec(String(timeStr ?? '').trim());
+  let hh = '09';
+  let mm = '00';
+  if (match) {
+    const rawH = Number(match[1]);
+    const rawM = Number(match[2]);
+    if (rawH >= 0 && rawH <= 23 && rawM >= 0 && rawM <= 59) {
+      hh = String(rawH).padStart(2, '0');
+      mm = String(rawM).padStart(2, '0');
+    }
+  }
+
+  const normalized = `${hh}:${mm}`;
+  const hourEl = byId(`${baseId}-hour`);
+  const minEl = byId(`${baseId}-min`);
+  const hiddenEl = byId(baseId);
+  if (hourEl) hourEl.value = hh;
+  if (minEl) minEl.value = mm;
+  if (hiddenEl) hiddenEl.value = normalized;
+}
+
+/**
+ * スマホでネイティブ時刻ダイアログが画面切れする問題を防ぐため、
+ * 時・分の2連セレクトを初期化し隠しフィールドと双方向同期させます。
+ *
+ * @param {string} baseId
+ * @param {string} [defaultTime]
+ */
+export function initTimeSelectGroup(baseId, defaultTime = '09:00') {
+  const hourEl = byId(`${baseId}-hour`);
+  const minEl = byId(`${baseId}-min`);
+  const hiddenEl = byId(baseId);
+  if (!hourEl || !minEl || !hiddenEl) return;
+
+  populateTimeOptions(hourEl, 24, '時');
+  populateTimeOptions(minEl, 60, '分');
+  setTimeSelectValue(baseId, hiddenEl.value || defaultTime);
+
+  const syncHidden = () => {
+    hiddenEl.value = `${hourEl.value}:${minEl.value}`;
+  };
+  hourEl.addEventListener('change', syncHidden);
+  minEl.addEventListener('change', syncHidden);
+}

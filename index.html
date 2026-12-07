@@ -18,9 +18,9 @@
   <!-- iOS Safari は SVG 非対応かつ透過背景だと黒枠が出るため、不透明背景の180px PNGを指定 -->
   <link rel="apple-touch-icon" sizes="180x180" href="./icons/icon-180.png">
 
-  <link rel="stylesheet" href="./css/styles.css?v=17">
+  <link rel="stylesheet" href="./css/styles.css?v=21">
   <!-- type="module" により HTML の解析後に遅延実行され、import/export で分割管理できる -->
-  <script type="module" src="./js/app.js?v=17"></script>
+  <script type="module" src="./js/app.js?v=21"></script>
 </head>
 <body data-mode="student" data-theme="light">
 
@@ -32,7 +32,7 @@
           <span>Campus Wallet</span>
           <span id="header-mode-badge" class="mode-pill">学生モード</span>
         </div>
-        <div id="app-version" class="app-version num">version 1.5.0</div>
+        <div id="app-version" class="app-version num">version 1.5.2</div>
       </div>
       <div class="header-actions">
         <button type="button" id="btn-toggle-guide" class="btn-header btn-header-sub" aria-expanded="false" aria-controls="usage-guide">使い方</button>
@@ -258,12 +258,22 @@
           </div>
           <div class="form-row form-row-responsive">
             <div class="flex-1">
-              <label for="shift-start">開始時刻</label>
-              <input type="time" id="shift-start" value="17:00" required>
+              <label for="shift-start-hour">開始時刻</label>
+              <div class="time-select-group">
+                <select id="shift-start-hour" class="time-select num" aria-label="開始時刻（時）"></select>
+                <span class="time-select-sep" aria-hidden="true">:</span>
+                <select id="shift-start-min" class="time-select num" aria-label="開始時刻（分）"></select>
+                <input type="hidden" id="shift-start" value="17:00">
+              </div>
             </div>
             <div class="flex-1">
-              <label for="shift-end">終了時刻</label>
-              <input type="time" id="shift-end" value="21:30" required>
+              <label for="shift-end-hour">終了時刻</label>
+              <div class="time-select-group">
+                <select id="shift-end-hour" class="time-select num" aria-label="終了時刻（時）"></select>
+                <span class="time-select-sep" aria-hidden="true">:</span>
+                <select id="shift-end-min" class="time-select num" aria-label="終了時刻（分）"></select>
+                <input type="hidden" id="shift-end" value="21:30">
+              </div>
             </div>
           </div>
           <div class="form-row form-row-responsive">
@@ -791,7 +801,7 @@
       <div class="settings-section">
         <div class="settings-section-label">
           <span>アプリの更新確認</span>
-          <span id="settings-version-label" class="tag num">現在 version 1.5.0</span>
+          <span id="settings-version-label" class="tag num">現在 version 1.5.2</span>
         </div>
         <button type="button" id="btn-check-update" class="btn w-full">最新版を確認して更新</button>
         <p id="update-status-msg" class="backup-msg" hidden></p>
@@ -964,12 +974,22 @@
           </div>
           <div class="form-row form-row-responsive">
             <div class="flex-1">
-              <label for="edit-tpl-start">開始時刻</label>
-              <input type="time" id="edit-tpl-start">
+              <label for="edit-tpl-start-hour">開始時刻</label>
+              <div class="time-select-group">
+                <select id="edit-tpl-start-hour" class="time-select num" aria-label="開始時刻（時）"></select>
+                <span class="time-select-sep" aria-hidden="true">:</span>
+                <select id="edit-tpl-start-min" class="time-select num" aria-label="開始時刻（分）"></select>
+                <input type="hidden" id="edit-tpl-start" value="17:00">
+              </div>
             </div>
             <div class="flex-1">
-              <label for="edit-tpl-end">終了時刻</label>
-              <input type="time" id="edit-tpl-end">
+              <label for="edit-tpl-end-hour">終了時刻</label>
+              <div class="time-select-group">
+                <select id="edit-tpl-end-hour" class="time-select num" aria-label="終了時刻（時）"></select>
+                <span class="time-select-sep" aria-hidden="true">:</span>
+                <select id="edit-tpl-end-min" class="time-select num" aria-label="終了時刻（分）"></select>
+                <input type="hidden" id="edit-tpl-end" value="21:30">
+              </div>
             </div>
           </div>
           <div class="form-row form-row-responsive">
