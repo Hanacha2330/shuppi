@@ -1,22 +1,23 @@
 /**
  * ============================================================
- * editModal.js ― 固定費・変動費・保存済みシフトの共通編集モーダル制御
+ * editModal.js ― 固定費・変動費・シフトの共通編集モーダル制御
  * ============================================================
  * 一覧画面の「編集」ボタンから呼ばれ、1つの共通モーダル（#edit-modal）で
- * 項目の種別（fixed / var / template）に応じた入力欄を切り替えて保存します。
+ * 項目の種別（fixed / var / template / cal-shift）に応じた入力欄を切り替えて保存します。
  */
 
-import { getTodayDateString } from './constants.js?v=21';
-import { getActiveProfile } from './storage.js?v=21';
+import { getTodayDateString } from './constants.js?v=22';
+import { getActiveProfile } from './storage.js?v=22';
 import {
   normalizeShiftColor,
   normalizeHourlyWage,
   parseTimeToMinutes,
   isValidDateString,
-  matchesShiftTemplate
-} from './shiftCalculator.js?v=21';
-import { setEditModalVisible, bindModalBackdropClose } from './modals.js?v=21';
-import { byId, readNumberInput, setTimeSelectValue } from './domUtils.js?v=21';
+  matchesShiftTemplate,
+  sortCalendarShifts
+} from './shiftCalculator.js?v=22';
+import { setEditModalVisible, bindModalBackdropClose } from './modals.js?v=22';
+import { byId, readNumberInput, setTimeSelectValue } from './domUtils.js?v=22';
 
 /** 現在編集モーダルで開いている対象種別とID */
 const editState = {
@@ -34,10 +35,10 @@ export function closeEditModal() {
 }
 
 /**
- * 固定費 / 変動費 / 保存済みシフト のいずれかの編集モーダルを開きます。
+ * 固定費 / 変動費 / 保存済みシフト / カレンダー日別シフト の編集モーダルを開きます。
  *
  * @param {object} appData
- * @param {'fixed'|'var'|'template'} type
+ * @param {'fixed'|'var'|'template'|'cal-shift'} type
  * @param {number} id
  */
 export function openEditModal(appData, type, id) {
@@ -45,12 +46,14 @@ export function openEditModal(appData, type, id) {
   const fixedBox = byId('edit-fields-fixed');
   const varBox = byId('edit-fields-var');
   const tplBox = byId('edit-fields-template');
+  const syncRow = byId('edit-tpl-sync-row');
   const titleEl = byId('edit-modal-title');
   if (!fixedBox || !varBox || !tplBox) return;
 
   fixedBox.hidden = true;
   varBox.hidden = true;
   tplBox.hidden = true;
+  if (syncRow) syncRow.hidden = false;
 
   if (type === 'fixed') {
     const item = profile.fixedExpenses.find((entry) => entry.id === id);
@@ -73,7 +76,18 @@ export function openEditModal(appData, type, id) {
     if (titleEl) titleEl.textContent = '変動費を編集';
     varBox.hidden = false;
     byId('edit-var-date').value = item.date || getTodayDateString();
-    byId('edit-var-cat').value = item.category;
+    const catSelect = byId('edit-var-cat');
+    if (catSelect) {
+      const targetCat = String(item.category || 'その他');
+      const hasOption = Array.from(catSelect.options).some((opt) => opt.value === targetCat);
+      if (!hasOption) {
+        const extraOpt = document.createElement('option');
+        extraOpt.value = targetCat;
+        extraOpt.textContent = targetCat;
+        catSelect.appendChild(extraOpt);
+      }
+      catSelect.value = targetCat;
+    }
     byId('edit-var-memo').value = item.memo || '';
     byId('edit-var-amount').value = String(item.amount);
     setEditModalVisible(true, 'edit-var-amount');
@@ -87,6 +101,7 @@ export function openEditModal(appData, type, id) {
     editState.id = id;
     if (titleEl) titleEl.textContent = '保存済みシフトを編集';
     tplBox.hidden = false;
+    if (syncRow) syncRow.hidden = false;
     byId('edit-tpl-label').value = tpl.label;
     byId('edit-tpl-color').value = tpl.color;
     setTimeSelectValue('edit-tpl-start', tpl.startTime);
@@ -94,6 +109,24 @@ export function openEditModal(appData, type, id) {
     byId('edit-tpl-break').value = String(tpl.breakMinutes);
     byId('edit-tpl-wage').value = tpl.hourlyWage ? String(tpl.hourlyWage) : '';
     byId('edit-tpl-sync-month').checked = true;
+    setEditModalVisible(true, 'edit-tpl-label');
+    return;
+  }
+
+  if (type === 'cal-shift') {
+    const calShift = appData.profiles.student.calendarShifts.find((entry) => entry.id === id);
+    if (!calShift) return;
+    editState.type = 'cal-shift';
+    editState.id = id;
+    if (titleEl) titleEl.textContent = 'この日のシフトを編集';
+    tplBox.hidden = false;
+    if (syncRow) syncRow.hidden = true;
+    byId('edit-tpl-label').value = calShift.label;
+    byId('edit-tpl-color').value = calShift.color;
+    setTimeSelectValue('edit-tpl-start', calShift.startTime);
+    setTimeSelectValue('edit-tpl-end', calShift.endTime);
+    byId('edit-tpl-break').value = String(calShift.breakMinutes);
+    byId('edit-tpl-wage').value = calShift.hourlyWage ? String(calShift.hourlyWage) : '';
     setEditModalVisible(true, 'edit-tpl-label');
   }
 }
@@ -166,6 +199,29 @@ function saveTemplateEdit(appData) {
   return true;
 }
 
+function saveCalShiftEdit(appData) {
+  const stu = appData.profiles.student;
+  const calShift = stu.calendarShifts.find((entry) => entry.id === editState.id);
+  if (!calShift) return false;
+
+  const label = byId('edit-tpl-label')?.value.trim() || 'シフト';
+  const color = normalizeShiftColor(byId('edit-tpl-color')?.value);
+  const startTime = byId('edit-tpl-start')?.value.trim();
+  const endTime = byId('edit-tpl-end')?.value.trim();
+  const startMin = parseTimeToMinutes(startTime);
+  const endMin = parseTimeToMinutes(endTime);
+  if (startMin === null || endMin === null || startMin === endMin) return false;
+
+  calShift.label = label;
+  calShift.color = color;
+  calShift.startTime = startTime;
+  calShift.endTime = endTime;
+  calShift.breakMinutes = Math.round(readNumberInput('edit-tpl-break', { min: 0, max: 720, fallback: 0 }));
+  calShift.hourlyWage = normalizeHourlyWage(byId('edit-tpl-wage')?.value);
+  sortCalendarShifts(stu.calendarShifts);
+  return true;
+}
+
 /**
  * 共通編集モーダルの保存・キャンセル・閉じるイベントを登録します。
  *
@@ -189,6 +245,8 @@ export function bindEditModalActions(getAppData, onCommit) {
       saved = saveVarEdit(profile);
     } else if (editState.type === 'template') {
       saved = saveTemplateEdit(appData);
+    } else if (editState.type === 'cal-shift') {
+      saved = saveCalShiftEdit(appData);
     }
 
     if (saved) {

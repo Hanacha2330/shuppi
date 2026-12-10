@@ -13,11 +13,13 @@ import {
   FORMULA_VAR,
   normalizeMode,
   getCategoriesForMode,
-  getFormulaChipsForMode
-} from './constants.js?v=21';
-import { getActiveProfile } from './storage.js?v=21';
-import { renderStudentShiftSection } from './shiftUi.js?v=21';
-import { byId, setText, escapeHtml, syncInputValue, setStatusMessage } from './domUtils.js?v=21';
+  getFormulaChipsForMode,
+  getTodayDateString
+} from './constants.js?v=22';
+import { getActiveProfile } from './storage.js?v=22';
+import { renderStudentShiftSection } from './shiftUi.js?v=22';
+import { renderExpenseCalendar } from './expenseCalendarUi.js?v=22';
+import { byId, setText, escapeHtml, syncInputValue, setStatusMessage } from './domUtils.js?v=22';
 import {
   calcMetrics,
   calcWallMetrics,
@@ -28,7 +30,7 @@ import {
   evaluateCustomFormula,
   formatYen,
   formatFormulaValue
-} from './calculator.js?v=21';
+} from './calculator.js?v=22';
 
 const BUDGET_STATUS_TEXT = {
   danger: '予算オーバーしています（目標貯金や出費を調整してください）',
@@ -112,19 +114,27 @@ export function applyTheme(themePref) {
 }
 
 /**
- * 現在のモードに応じて変動費カテゴリ選択肢（#quick-cat, #new-var-cat, #edit-var-cat）を更新します。
+ * 現在のモードとプロファイルに応じて変動費カテゴリ選択肢（#quick-cat, #new-var-cat, #edit-var-cat）を更新します。
  */
-function renderCategorySelects(mode) {
-  const categories = getCategoriesForMode(mode);
+function renderCategorySelects(profile, mode) {
+  const categories = Array.isArray(profile?.categories) && profile.categories.length > 0
+    ? profile.categories
+    : getCategoriesForMode(mode);
+  const signature = `${mode}:${categories.join('|')}`;
   const optionsHtml = categories
     .map((cat) => `<option value="${escapeHtml(cat)}">${escapeHtml(cat)}</option>`)
     .join('');
 
   ['quick-cat', 'new-var-cat', 'edit-var-cat'].forEach((id) => {
     const selectEl = byId(id);
-    if (!selectEl || selectEl.dataset.renderedMode === mode) return;
+    if (!selectEl || selectEl.dataset.renderedSignature === signature) return;
+    const prevValue = selectEl.value;
     selectEl.innerHTML = optionsHtml;
+    selectEl.dataset.renderedSignature = signature;
     selectEl.dataset.renderedMode = mode;
+    if (categories.includes(prevValue)) {
+      selectEl.value = prevValue;
+    }
   });
 }
 
@@ -177,13 +187,56 @@ function renderModeState(appData) {
       : `例: (50000 - ${FORMULA_VAR.FREE_BALANCE}) / ${FORMULA_VAR.WAGE}`;
   }
 
-  renderCategorySelects(mode);
+  renderCategorySelects(getActiveProfile(appData), mode);
   renderFormulaChips(mode);
+}
+
+/**
+ * 最近の出費（最大4件・重複除去）をホームのクイック入力チップとして描画します。
+ */
+function renderQuickRecentChips(varExpenses) {
+  const container = byId('quick-recent-chips');
+  if (!container) return;
+
+  const seen = new Set();
+  const recentItems = [];
+  const safeList = Array.isArray(varExpenses) ? varExpenses : [];
+
+  for (let i = safeList.length - 1; i >= 0; i -= 1) {
+    const item = safeList[i];
+    const amount = Math.round(Number(item?.amount) || 0);
+    if (!item || amount <= 0) continue;
+
+    const category = String(item.category || 'その他');
+    const memo = String(item.memo || '').trim();
+    const key = `${category}|${memo}|${amount}`;
+    if (seen.has(key)) continue;
+
+    seen.add(key);
+    recentItems.push({ category, memo, amount });
+    if (recentItems.length >= 4) break;
+  }
+
+  if (recentItems.length === 0) {
+    container.innerHTML = '<span class="empty-state">出費を記録すると履歴からワンタップ追加できます</span>';
+    return;
+  }
+
+  container.innerHTML = recentItems.map((entry) => {
+    const labelText = entry.memo || entry.category;
+    return `
+      <button type="button" class="quick-recent-chip" data-recent-cat="${escapeHtml(entry.category)}" data-recent-memo="${escapeHtml(entry.memo)}" data-recent-amount="${entry.amount}">
+        <span>${escapeHtml(labelText)}</span>
+        <span class="num">${formatYen(entry.amount)}</span>
+      </button>
+    `;
+  }).join('');
 }
 
 /** ① ホーム（ダッシュボード）タブを描画します */
 function renderDashboard(appData, metrics, forceSyncInputs) {
   const profile = getActiveProfile(appData);
+  const isAutoDays = profile.settings.autoDaysLeft !== false;
 
   setText('days-left-badge', `残り ${metrics.daysLeft} 日`);
 
@@ -213,14 +266,30 @@ function renderDashboard(appData, metrics, forceSyncInputs) {
 
   if (appData.mode === APP_MODES.WORKER) {
     syncInputValue(byId('select-payday'), profile.settings.payday, forceSyncInputs);
-    syncInputValue(byId('input-wk-days-left'), profile.settings.daysLeft, forceSyncInputs);
+    const wkAutoEl = byId('toggle-wk-auto-days');
+    const wkDaysEl = byId('input-wk-days-left');
+    if (wkAutoEl) wkAutoEl.checked = isAutoDays;
+    if (wkDaysEl) {
+      wkDaysEl.disabled = isAutoDays;
+      wkDaysEl.classList.toggle('is-auto-disabled', isAutoDays);
+      syncInputValue(wkDaysEl, isAutoDays ? metrics.daysLeft : profile.settings.daysLeft, isAutoDays || forceSyncInputs);
+    }
     syncInputValue(byId('input-wk-savings-goal'), profile.settings.savingsGoal, forceSyncInputs);
     syncInputValue(byId('input-invest-goal'), profile.settings.investGoal, forceSyncInputs);
     syncInputValue(byId('input-credit-pending'), profile.settings.creditPending, forceSyncInputs);
   } else {
     syncInputValue(byId('input-stu-savings-goal'), profile.settings.savingsGoal, forceSyncInputs);
-    syncInputValue(byId('input-stu-days-left'), profile.settings.daysLeft, forceSyncInputs);
+    const stuAutoEl = byId('toggle-stu-auto-days');
+    const stuDaysEl = byId('input-stu-days-left');
+    if (stuAutoEl) stuAutoEl.checked = isAutoDays;
+    if (stuDaysEl) {
+      stuDaysEl.disabled = isAutoDays;
+      stuDaysEl.classList.toggle('is-auto-disabled', isAutoDays);
+      syncInputValue(stuDaysEl, isAutoDays ? metrics.daysLeft : profile.settings.daysLeft, isAutoDays || forceSyncInputs);
+    }
   }
+
+  renderQuickRecentChips(profile.varExpenses);
 }
 
 /** ②-A 学生モードのカレンダー型バイトシフト・収入＆扶養の壁を描画します */
@@ -391,28 +460,81 @@ function renderFixedExpenses(fixedExpenses, fixedTotal, annualFixedTotal, isWork
   }).join('');
 }
 
-/** ③-3 変動費カテゴリ別棒グラフを描画します */
-function renderCategoryBars(varExpenses, varTotal, mode) {
+/** ③-2B カスタムカテゴリ・月予算管理パネルを描画します */
+function renderCategoryManager(profile, mode, isCatManagerOpen, forceSyncInputs) {
+  const panelEl = byId('cat-manager-panel');
+  const toggleBtn = byId('btn-toggle-cat-manager');
+  if (panelEl) panelEl.hidden = !isCatManagerOpen;
+  if (toggleBtn) {
+    toggleBtn.setAttribute('aria-expanded', String(Boolean(isCatManagerOpen)));
+    toggleBtn.classList.toggle('is-active', Boolean(isCatManagerOpen));
+  }
+
+  const listEl = byId('cat-budget-list');
+  if (!listEl) return;
+  if (!forceSyncInputs && listEl.contains(document.activeElement)) return;
+
+  const categories = Array.isArray(profile?.categories) && profile.categories.length > 0
+    ? profile.categories
+    : getCategoriesForMode(mode);
+  const budgets = profile?.categoryBudgets && typeof profile.categoryBudgets === 'object'
+    ? profile.categoryBudgets
+    : {};
+
+  listEl.innerHTML = categories.map((cat) => {
+    const budget = Math.max(0, Math.round(Number(budgets[cat]) || 0));
+    const isRemovable = cat !== 'その他';
+    const actionHtml = isRemovable
+      ? `<button type="button" class="btn-danger-text" data-action="delete-category" data-cat="${escapeHtml(cat)}">削除</button>`
+      : '<span class="cat-fixed-note">固定</span>';
+
+    return `
+      <div class="cat-budget-row">
+        <span class="cat-budget-name">${escapeHtml(cat)}</span>
+        <input type="number" class="cat-budget-input num" data-action="cat-budget" data-cat="${escapeHtml(cat)}" min="0" step="1000" inputmode="numeric" placeholder="月予算(任意)" value="${budget > 0 ? budget : ''}" aria-label="${escapeHtml(cat)}の月予算">
+        ${actionHtml}
+      </div>
+    `;
+  }).join('');
+}
+
+/** ③-3 変動費カテゴリ別棒グラフ（予算ゲージ付き）を描画します */
+function renderCategoryBars(varExpenses, varTotal, mode, customCategories, categoryBudgets) {
   const barsContainer = byId('category-bars');
   if (!barsContainer) return;
 
-  const breakdown = calcCategoryBreakdown(varExpenses, varTotal, mode);
+  const breakdown = calcCategoryBreakdown(varExpenses, varTotal, mode, customCategories, categoryBudgets);
   if (breakdown.length === 0) {
     barsContainer.innerHTML = '<div class="empty-state">変動費の記録はまだありません</div>';
     return;
   }
 
-  barsContainer.innerHTML = breakdown.map((b) => `
-    <div class="bar-row">
-      <div class="bar-header">
-        <span>${escapeHtml(b.category)}</span>
-        <span class="num">${formatYen(b.amount)} (${b.percent}%)</span>
+  barsContainer.innerHTML = breakdown.map((b) => {
+    const hasBudget = b.budget > 0;
+    const barPct = hasBudget ? Math.min(100, b.budgetPercent) : b.percent;
+    const statusCls = hasBudget && (b.budgetStatus === 'warn' || b.budgetStatus === 'danger')
+      ? ` is-${b.budgetStatus}`
+      : '';
+    const headerRight = hasBudget
+      ? `${formatYen(b.amount)} / ${formatYen(b.budget)} (${b.budgetPercent}%)`
+      : `${formatYen(b.amount)} (${b.percent}%)`;
+    const budgetMeta = hasBudget
+      ? `<div class="bar-budget-meta num${statusCls}">${b.remainBudget < 0 ? `予算オーバー ${formatYen(Math.abs(b.remainBudget))}` : `予算残り ${formatYen(b.remainBudget)}`}</div>`
+      : '';
+
+    return `
+      <div class="bar-row">
+        <div class="bar-header">
+          <span>${escapeHtml(b.category)}</span>
+          <span class="num">${headerRight}</span>
+        </div>
+        <div class="bar-bg">
+          <div class="bar-val${statusCls}" data-percent="${barPct}"></div>
+        </div>
+        ${budgetMeta}
       </div>
-      <div class="bar-bg">
-        <div class="bar-val" data-percent="${b.percent}"></div>
-      </div>
-    </div>
-  `).join('');
+    `;
+  }).join('');
 
   barsContainer.querySelectorAll('.bar-val[data-percent]').forEach((barEl) => {
     barEl.style.width = `${barEl.dataset.percent}%`;
@@ -427,14 +549,16 @@ function formatShortExpenseDate(dateStr) {
 }
 
 /** ③-4 変動費の明細リストを描画します */
-function renderVarExpenses(varExpenses, varTotal) {
-  setText('var-total-label', `合計 ${formatYen(varTotal)}`);
+function renderVarExpenses(varExpenses, varTotal, selectedDate = '') {
+  setText('var-total-label', `${selectedDate ? '選択日合計' : '合計'} ${formatYen(varTotal)}`);
 
   const varListEl = byId('var-list');
   if (!varListEl) return;
 
   if (varExpenses.length === 0) {
-    varListEl.innerHTML = '<div class="empty-state">変動費の記録はまだありません</div>';
+    varListEl.innerHTML = selectedDate
+      ? '<div class="empty-state">この日の変動費はありません</div>'
+      : '<div class="empty-state">変動費の記録はまだありません</div>';
     return;
   }
 
@@ -541,15 +665,31 @@ function renderHistoryList(history) {
 }
 
 /** ③ 出費管理タブ全体を描画します */
-function renderExpenses(appData, metrics) {
+function renderExpenses(appData, metrics, expenseUiState = {}, forceSyncInputs = false) {
   const profile = getActiveProfile(appData);
+  const selectedDate = typeof expenseUiState.selectedDate === 'string' ? expenseUiState.selectedDate : '';
 
   if (metrics.isWorker) {
     renderExpenseRatio(metrics);
   }
   renderFixedExpenses(profile.fixedExpenses, metrics.fixedTotal, metrics.annualFixedTotal, metrics.isWorker);
-  renderCategoryBars(profile.varExpenses, metrics.varTotal, appData.mode);
-  renderVarExpenses(profile.varExpenses, metrics.varTotal);
+  renderExpenseCalendar(profile.varExpenses, expenseUiState, getTodayDateString());
+  renderCategoryManager(profile, appData.mode, Boolean(expenseUiState.isCatManagerOpen), forceSyncInputs);
+  renderCategoryBars(
+    profile.varExpenses,
+    metrics.varTotal,
+    appData.mode,
+    profile.categories,
+    profile.categoryBudgets
+  );
+
+  const visibleVarExpenses = selectedDate
+    ? profile.varExpenses.filter((item) => item.date === selectedDate)
+    : profile.varExpenses;
+  const visibleVarTotal = selectedDate
+    ? visibleVarExpenses.reduce((sum, item) => sum + (Number(item.amount) || 0), 0)
+    : metrics.varTotal;
+  renderVarExpenses(visibleVarExpenses, visibleVarTotal, selectedDate);
   renderHistoryList(profile.history);
 }
 
@@ -585,7 +725,7 @@ function renderFormulas(appData, metrics) {
  * アプリ全体の表示を現在のアクティブモードとデータで再描画します。
  */
 export function renderApp(appData, options = {}) {
-  const { forceSyncInputs = false, shiftUiState = {} } = options;
+  const { forceSyncInputs = false, shiftUiState = {}, expenseUiState = {} } = options;
   renderModeState(appData);
 
   const metrics = calcMetrics(appData);
@@ -597,7 +737,7 @@ export function renderApp(appData, options = {}) {
     renderStudentIncome(appData.profiles.student, metrics, shiftUiState, forceSyncInputs);
   }
 
-  renderExpenses(appData, metrics);
+  renderExpenses(appData, metrics, expenseUiState, forceSyncInputs);
   renderFormulas(appData, metrics);
 }
 

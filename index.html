@@ -18,9 +18,9 @@
   <!-- iOS Safari は SVG 非対応かつ透過背景だと黒枠が出るため、不透明背景の180px PNGを指定 -->
   <link rel="apple-touch-icon" sizes="180x180" href="./icons/icon-180.png">
 
-  <link rel="stylesheet" href="./css/styles.css?v=21">
+  <link rel="stylesheet" href="./css/styles.css?v=22">
   <!-- type="module" により HTML の解析後に遅延実行され、import/export で分割管理できる -->
-  <script type="module" src="./js/app.js?v=21"></script>
+  <script type="module" src="./js/app.js?v=22"></script>
 </head>
 <body data-mode="student" data-theme="light">
 
@@ -32,7 +32,7 @@
           <span>Campus Wallet</span>
           <span id="header-mode-badge" class="mode-pill">学生モード</span>
         </div>
-        <div id="app-version" class="app-version num">version 1.5.2</div>
+        <div id="app-version" class="app-version num">version 2.0.0</div>
       </div>
       <div class="header-actions">
         <button type="button" id="btn-toggle-guide" class="btn-header btn-header-sub" aria-expanded="false" aria-controls="usage-guide">使い方</button>
@@ -113,6 +113,10 @@
           <div class="flex-1">
             <label for="input-stu-days-left">今月の残り日数（日）</label>
             <input type="number" id="input-stu-days-left" min="1" max="31" inputmode="numeric">
+            <label class="auto-days-row">
+              <input type="checkbox" id="toggle-stu-auto-days" checked>
+              <span>毎日自動で計算（末日まで）</span>
+            </label>
           </div>
         </div>
       </div>
@@ -135,6 +139,10 @@
           <div class="flex-1">
             <label for="input-wk-days-left">次の締めまでの残り日数</label>
             <input type="number" id="input-wk-days-left" min="1" max="31" inputmode="numeric">
+            <label class="auto-days-row">
+              <input type="checkbox" id="toggle-wk-auto-days" checked>
+              <span>毎日自動で計算（締め日基準）</span>
+            </label>
           </div>
         </div>
         <div class="form-row form-row-responsive">
@@ -158,17 +166,30 @@
           <span>クイック出費メモ</span>
           <button type="button" class="btn btn-sm" data-switch-tab="tab-expense">詳細へ</button>
         </div>
-        <form id="quick-expense-form" class="form-row form-row-responsive mb-0">
-          <select id="quick-cat" class="w-110" data-rendered-mode="student" aria-label="カテゴリ">
-            <option value="食費">食費</option>
-            <option value="交際費">交際費</option>
-            <option value="書籍・学用品">書籍・学用品</option>
-            <option value="交通費">交通費</option>
-            <option value="その他">その他</option>
-          </select>
-          <input type="number" id="quick-amount" class="flex-1" min="1" inputmode="numeric" placeholder="金額（円）">
-          <button type="submit" class="btn btn-primary">追加</button>
+        <form id="quick-expense-form">
+          <div class="form-row form-row-responsive mb-8">
+            <select id="quick-cat" class="w-110" data-rendered-mode="student" aria-label="カテゴリ">
+              <option value="食費">食費</option>
+              <option value="交際費">交際費</option>
+              <option value="書籍・学用品">書籍・学用品</option>
+              <option value="交通費">交通費</option>
+              <option value="その他">その他</option>
+            </select>
+            <input type="text" id="quick-memo" class="flex-1" placeholder="メモ（任意）" aria-label="メモ">
+            <input type="number" id="quick-amount" class="w-110" min="1" inputmode="numeric" placeholder="金額（円）">
+            <button type="submit" class="btn btn-primary">追加</button>
+          </div>
+          <div id="quick-amount-chips" class="quick-chips-row">
+            <button type="button" class="quick-amount-chip num" data-quick-add="100">+100</button>
+            <button type="button" class="quick-amount-chip num" data-quick-add="500">+500</button>
+            <button type="button" class="quick-amount-chip num" data-quick-add="1000">+1000</button>
+            <button type="button" class="quick-amount-chip quick-amount-clear" data-quick-add="clear">クリア</button>
+          </div>
         </form>
+        <div class="quick-recent-wrap">
+          <div class="quick-recent-title">最近の出費からワンタップ追加</div>
+          <div id="quick-recent-chips" class="quick-chips-row"></div>
+        </div>
       </div>
     </section>
 
@@ -219,6 +240,34 @@
             <span class="is-sat">土</span>
           </div>
           <div id="shift-calendar-grid" class="cal-grid"></div>
+        </div>
+
+        <div class="shift-action-bar btn-group-equal mt-12">
+          <button type="button" id="btn-copy-shift-text" class="btn btn-sm">シフト表をコピー</button>
+          <button type="button" id="btn-toggle-bulk-shift" class="btn btn-sm" aria-expanded="false" aria-controls="shift-bulk-panel">曜日でまとめて登録</button>
+        </div>
+        <p id="shift-copy-status" class="shift-copy-feedback" role="status" aria-live="polite" hidden></p>
+
+        <div id="shift-bulk-panel" class="shift-bulk-panel" hidden>
+          <div class="form-row form-row-responsive">
+            <div class="flex-1">
+              <label for="bulk-shift-template">登録するシフト内容</label>
+              <select id="bulk-shift-template"></select>
+            </div>
+          </div>
+          <div class="form-group mb-8">
+            <label>対象曜日（複数選択可）</label>
+            <div id="bulk-weekday-picker" class="weekday-picker" role="group" aria-label="対象曜日選択">
+              <button type="button" class="weekday-btn is-sun" data-weekday="0" aria-pressed="false">日</button>
+              <button type="button" class="weekday-btn" data-weekday="1" aria-pressed="false">月</button>
+              <button type="button" class="weekday-btn" data-weekday="2" aria-pressed="false">火</button>
+              <button type="button" class="weekday-btn" data-weekday="3" aria-pressed="false">水</button>
+              <button type="button" class="weekday-btn" data-weekday="4" aria-pressed="false">木</button>
+              <button type="button" class="weekday-btn" data-weekday="5" aria-pressed="false">金</button>
+              <button type="button" class="weekday-btn is-sat" data-weekday="6" aria-pressed="false">土</button>
+            </div>
+          </div>
+          <button type="button" id="btn-apply-bulk-shift" class="btn btn-primary w-full">表示中の月に一括追加</button>
         </div>
       </div>
 
@@ -595,10 +644,52 @@
         </form>
       </div>
 
+      <div id="expense-calendar-card" class="card">
+        <div class="card-title card-header-stack">
+          <span>支出カレンダー（ノーマネーデー）</span>
+          <span id="exp-nmd-badge" class="tag exp-nmd-badge num">ノーマネーデー 0日</span>
+        </div>
+        <div class="exp-cal-toolbar cal-toolbar">
+          <button type="button" id="btn-exp-cal-prev" class="btn btn-sm" aria-label="前の月へ">‹ 前月</button>
+          <div id="exp-cal-month-title" class="cal-month-title num">----年--月</div>
+          <div class="cal-nav-right">
+            <button type="button" id="btn-exp-cal-today" class="btn btn-sm">今月</button>
+            <button type="button" id="btn-exp-cal-next" class="btn btn-sm" aria-label="次の月へ">翌月 ›</button>
+          </div>
+        </div>
+        <div class="cal-weekdays" aria-hidden="true">
+          <span class="is-sun">日</span>
+          <span>月</span>
+          <span>火</span>
+          <span>水</span>
+          <span>木</span>
+          <span>金</span>
+          <span class="is-sat">土</span>
+        </div>
+        <div id="expense-calendar-grid" class="exp-cal-grid"></div>
+        <div id="exp-day-filter-bar" class="exp-filter-bar" hidden>
+          <span id="exp-day-filter-label" class="exp-filter-label num"></span>
+          <button type="button" id="btn-exp-filter-clear" class="btn btn-sm">すべて表示</button>
+        </div>
+      </div>
+
       <div class="card">
         <div class="card-title card-header-stack">
           <span>変動費（日々の出費）</span>
-          <span id="var-total-label" class="num text-main">合計 ¥0</span>
+          <div class="card-title-actions">
+            <span id="var-total-label" class="num text-main">合計 ¥0</span>
+            <button type="button" id="btn-toggle-cat-manager" class="btn btn-sm" aria-expanded="false" aria-controls="cat-manager-panel">カテゴリ・予算</button>
+          </div>
+        </div>
+        <div id="cat-manager-panel" class="cat-manager-panel" hidden>
+          <div class="form-row form-row-responsive">
+            <input type="text" id="cat-new-name" class="flex-1" maxlength="20" placeholder="新しいカテゴリ名（例: カフェ）">
+            <button type="button" id="btn-add-category" class="btn btn-sm btn-primary">追加</button>
+          </div>
+          <div id="cat-budget-list" class="cat-budget-list"></div>
+          <div class="cat-manager-footer">
+            <button type="button" id="btn-reset-categories" class="btn btn-sm">カテゴリを初期値に戻す</button>
+          </div>
         </div>
         <div id="category-bars" class="mb-14"></div>
 
@@ -627,7 +718,10 @@
       <div class="card">
         <div class="card-title card-header-stack">
           <span>月次収支の履歴（スナップショット）</span>
-          <button type="button" id="btn-record-history" class="btn btn-sm">今月を記録</button>
+          <div class="history-header-actions">
+            <button type="button" id="btn-record-history" class="btn btn-sm">今月を記録</button>
+            <button type="button" id="btn-start-new-month" class="btn btn-sm btn-new-month">新しい月を始める</button>
+          </div>
         </div>
         <div id="history-chart" class="history-chart" hidden></div>
         <div id="history-list"></div>
@@ -680,6 +774,10 @@
           <button type="button" id="btn-export-json" class="btn btn-sm flex-1">バックアップ保存（JSON）</button>
           <button type="button" id="btn-import-json" class="btn btn-sm flex-1">バックアップ復元</button>
           <input type="file" id="input-import-file" accept=".json,application/json" hidden>
+        </div>
+        <div class="csv-export-row btn-group-equal mt-8">
+          <button type="button" id="btn-export-expense-csv" class="btn btn-sm flex-1">出費CSV出力</button>
+          <button type="button" id="btn-export-shift-csv" class="btn btn-sm flex-1" data-only-mode="student">シフトCSV出力</button>
         </div>
         <p id="backup-status-msg" class="backup-msg" hidden></p>
         <div class="reset-area btn-group-equal">
@@ -801,7 +899,7 @@
       <div class="settings-section">
         <div class="settings-section-label">
           <span>アプリの更新確認</span>
-          <span id="settings-version-label" class="tag num">現在 version 1.5.2</span>
+          <span id="settings-version-label" class="tag num">現在 version 2.0.0</span>
         </div>
         <button type="button" id="btn-check-update" class="btn w-full">最新版を確認して更新</button>
         <p id="update-status-msg" class="backup-msg" hidden></p>
@@ -1002,7 +1100,7 @@
               <input type="number" id="edit-tpl-wage" min="1" step="10" inputmode="numeric" placeholder="空欄=基本時給">
             </div>
           </div>
-          <label class="shift-save-check mb-8">
+          <label id="edit-tpl-sync-row" class="shift-save-check mb-8">
             <input type="checkbox" id="edit-tpl-sync-month" checked>
             <span>表示中のカレンダーに反映済みの同シフトも更新する</span>
           </label>
@@ -1113,6 +1211,13 @@
         </div>
       </div>
     </div>
+  </div>
+
+  <!-- 削除・一括操作の取り消し（Undo）トースト通知 -->
+  <div id="undo-toast" class="undo-toast" role="status" aria-live="polite" hidden>
+    <span id="undo-toast-msg" class="undo-toast-msg"></span>
+    <button type="button" id="btn-undo-action" class="undo-toast-action">元に戻す</button>
+    <button type="button" id="btn-undo-close" class="undo-toast-close" aria-label="閉じる">×</button>
   </div>
 
 </body>

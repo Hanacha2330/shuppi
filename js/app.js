@@ -16,20 +16,23 @@ import {
   DEFAULT_WORKER_DEDUCTION_RATE,
   MAX_DAYS_IN_MONTH,
   MAX_HISTORY_ITEMS,
+  WEEKDAY_LABELS_JA,
   normalizeMode,
   getCurrentYearMonth,
   getTodayDateString,
   createDefaultProfile,
   createEmptyProfile,
+  getCategoriesForMode,
   getFormulaPresetsForMode,
   getRemainingDaysForCycle
-} from './constants.js?v=21';
+} from './constants.js?v=22';
 import {
   generateId,
   getActiveProfile,
   loadAppData,
   saveAppData,
   upsertShiftTemplate,
+  normalizeProfileCategories,
   isGuideDismissed,
   setGuideDismissed,
   loadThemePreference,
@@ -38,22 +41,27 @@ import {
   saveShiftZoomPreference,
   serializeBackupData,
   parseBackupJson
-} from './storage.js?v=21';
-import { calcMetrics } from './calculator.js?v=21';
+} from './storage.js?v=22';
+import { calcMetrics } from './calculator.js?v=22';
 import {
   normalizeTimeUnit,
   normalizeShiftColor,
   normalizeHourlyWage,
   parseTimeToMinutes,
+  parseYearMonth,
+  formatYearMonth,
   shiftYearMonth,
   isValidDateString,
   getDefaultSelectedDateForMonth,
   matchesShiftTemplate,
   sortCalendarShifts,
-  calcPriorYearShiftGross
-} from './shiftCalculator.js?v=21';
-import { setupPWA } from './pwa.js?v=21';
-import { setupAuth } from './auth.js?v=21';
+  calcPriorYearShiftGross,
+  calcStudentShiftSummary
+} from './shiftCalculator.js?v=22';
+import { setupUndoToast, showUndoToast } from './undoToast.js?v=22';
+import { exportVarExpensesCsv, exportStudentShiftsCsv } from './csvExporter.js?v=22';
+import { setupPWA } from './pwa.js?v=22';
+import { setupAuth } from './auth.js?v=22';
 import {
   isSettingsOpen,
   isGuideOpen,
@@ -67,27 +75,54 @@ import {
   setGuideVisible,
   setInstallModalVisible,
   setAuthModalVisible
-} from './modals.js?v=21';
-import { openEditModal, closeEditModal, bindEditModalActions } from './editModal.js?v=21';
-import { byId, readNumberInput, initTimeSelectGroup } from './domUtils.js?v=21';
+} from './modals.js?v=22';
+import { openEditModal, closeEditModal, bindEditModalActions } from './editModal.js?v=22';
+import { byId, readNumberInput, initTimeSelectGroup, setStatusMessage } from './domUtils.js?v=22';
 import {
   renderApp,
   applyTheme,
   switchTab,
   insertVariableAtCursor,
   showBackupFeedback
-} from './ui.js?v=21';
+} from './ui.js?v=22';
 
 /** アプリ全体で共有する現在のデータ状態 */
 let appData = loadAppData();
 
-/** カレンダーUIの一時操作状態（選択日・スタンプ種別・新規作成フォーム開閉・拡大表示） */
+/** カレンダーUIの一時操作状態（選択日・スタンプ種別・フォーム開閉・拡大・曜日一括登録） */
 const shiftUiState = {
   selectedDate: getDefaultSelectedDateForMonth(appData.profiles.student.shiftMonth),
   activeStamp: 'select',
   isNewShiftFormOpen: false,
-  isZoomed: loadShiftZoomPreference()
+  isZoomed: loadShiftZoomPreference(),
+  isBulkPanelOpen: false,
+  bulkWeekdays: new Set()
 };
+
+/** 出費カレンダー・カテゴリ管理UIの一時操作状態 */
+const expenseUiState = {
+  month: getCurrentYearMonth(),
+  selectedDate: '',
+  isCatManagerOpen: false
+};
+
+function cloneAppDataSnapshot() {
+  return JSON.parse(JSON.stringify(appData));
+}
+
+function showUndoForSnapshot(message, snapshot, extraRestoreFn = null) {
+  showUndoToast(message, () => {
+    appData = snapshot;
+    if (typeof extraRestoreFn === 'function') {
+      extraRestoreFn();
+    }
+    commit({ forceSyncInputs: true });
+  });
+}
+
+function renderAllViews(options = {}) {
+  renderApp(appData, { ...options, shiftUiState, expenseUiState });
+}
 
 function ensureValidSelectedDate() {
   const month = appData.profiles.student.shiftMonth;
@@ -99,7 +134,7 @@ function ensureValidSelectedDate() {
 function commit(options = {}) {
   ensureValidSelectedDate();
   saveAppData(appData);
-  renderApp(appData, { ...options, shiftUiState });
+  renderAllViews(options);
 }
 
 function bindLiveInputs(ids, handler) {
@@ -159,12 +194,17 @@ function bindListToggle(listId, actionName, getListFn) {
 /**
  * リストコンテナ内の削除ボタン（data-action / data-id）を共通で処理するヘルパー。
  */
-function bindListDelete(listId, actionName, deleteFn) {
+function bindListDelete(listId, actionName, deleteFn, undoMessage = '') {
   byId(listId)?.addEventListener('click', (event) => {
     const btn = event.target.closest(`[data-action="${actionName}"]`);
     if (!btn) return;
-    deleteFn(Number(btn.dataset.id));
+    const snapshot = undoMessage ? cloneAppDataSnapshot() : null;
+    const deleted = deleteFn(Number(btn.dataset.id));
+    if (deleted === false) return;
     commit();
+    if (snapshot && undoMessage) {
+      showUndoForSnapshot(undoMessage, snapshot);
+    }
   });
 }
 
@@ -172,22 +212,26 @@ function bindListDelete(listId, actionName, deleteFn) {
 function handleStudentSettingsUpdate(forceSyncInputs) {
   const stu = appData.profiles.student;
   stu.settings.savingsGoal = readNumberInput('input-stu-savings-goal', { min: 0, fallback: 0 });
-  stu.settings.daysLeft = readNumberInput('input-stu-days-left', {
-    min: 1,
-    max: MAX_DAYS_IN_MONTH,
-    fallback: 1
-  });
+  if (stu.settings.autoDaysLeft === false) {
+    stu.settings.daysLeft = readNumberInput('input-stu-days-left', {
+      min: 1,
+      max: MAX_DAYS_IN_MONTH,
+      fallback: 1
+    });
+  }
   commit({ forceSyncInputs });
 }
 
 /** 社会人モードのホーム設定を更新します */
 function handleWorkerSettingsUpdate(forceSyncInputs) {
   const wk = appData.profiles.worker;
-  wk.settings.daysLeft = readNumberInput('input-wk-days-left', {
-    min: 1,
-    max: MAX_DAYS_IN_MONTH,
-    fallback: 1
-  });
+  if (wk.settings.autoDaysLeft === false) {
+    wk.settings.daysLeft = readNumberInput('input-wk-days-left', {
+      min: 1,
+      max: MAX_DAYS_IN_MONTH,
+      fallback: 1
+    });
+  }
   wk.settings.savingsGoal = readNumberInput('input-wk-savings-goal', { min: 0, fallback: 0 });
   wk.settings.investGoal = readNumberInput('input-invest-goal', { min: 0, fallback: 0 });
   wk.settings.creditPending = readNumberInput('input-credit-pending', { min: 0, fallback: 0 });
@@ -364,6 +408,16 @@ function bindTabEvents() {
 function bindSettingsInputs() {
   bindLiveInputs(['input-stu-savings-goal', 'input-stu-days-left'], handleStudentSettingsUpdate);
 
+  byId('toggle-stu-auto-days')?.addEventListener('change', (event) => {
+    const stu = appData.profiles.student;
+    const isAuto = Boolean(event.target.checked);
+    stu.settings.autoDaysLeft = isAuto;
+    if (isAuto) {
+      stu.settings.daysLeft = getRemainingDaysForCycle(0);
+    }
+    commit({ forceSyncInputs: true });
+  });
+
   // 社会人モード：給料日を変えたら次の締めまでの残り日数を自動再計算する
   byId('select-payday')?.addEventListener('change', (event) => {
     const payday = readNumberInput('select-payday', { min: 0, max: MAX_DAYS_IN_MONTH, fallback: 0 });
@@ -371,6 +425,16 @@ function bindSettingsInputs() {
     wkSettings.payday = Math.round(payday);
     wkSettings.daysLeft = getRemainingDaysForCycle(wkSettings.payday);
     event.target.blur();
+    commit({ forceSyncInputs: true });
+  });
+
+  byId('toggle-wk-auto-days')?.addEventListener('change', (event) => {
+    const wk = appData.profiles.worker;
+    const isAuto = Boolean(event.target.checked);
+    wk.settings.autoDaysLeft = isAuto;
+    if (isAuto) {
+      wk.settings.daysLeft = getRemainingDaysForCycle(wk.settings.payday);
+    }
     commit({ forceSyncInputs: true });
   });
 
@@ -512,7 +576,7 @@ function bindShiftCalendarActions(stuProfile) {
   byId('btn-shift-zoom')?.addEventListener('click', () => {
     shiftUiState.isZoomed = !shiftUiState.isZoomed;
     saveShiftZoomPreference(shiftUiState.isZoomed);
-    renderApp(appData, { shiftUiState });
+    renderAllViews();
   });
 
   // スタンプ連続入力モードの切り替え
@@ -520,7 +584,7 @@ function bindShiftCalendarActions(stuProfile) {
     const chip = event.target.closest('[data-stamp]');
     if (!chip) return;
     shiftUiState.activeStamp = chip.dataset.stamp;
-    renderApp(appData, { shiftUiState });
+    renderAllViews();
   });
 
   // カレンダーの日付セルタップ（選択・スタンプON/OFF・消去）
@@ -535,8 +599,17 @@ function bindShiftCalendarActions(stuProfile) {
     const stamp = shiftUiState.activeStamp;
 
     if (stamp === 'erase') {
-      stu.calendarShifts = stu.calendarShifts.filter((s) => s.date !== dateStr);
-      commit();
+      const beforeCount = stu.calendarShifts.length;
+      if (beforeCount > 0) {
+        const snapshot = cloneAppDataSnapshot();
+        stu.calendarShifts = stu.calendarShifts.filter((s) => s.date !== dateStr);
+        if (stu.calendarShifts.length !== beforeCount) {
+          commit();
+          showUndoForSnapshot(`${dateStr} のシフトを消去しました`, snapshot);
+          return;
+        }
+      }
+      renderAllViews();
       return;
     }
 
@@ -550,7 +623,7 @@ function bindShiftCalendarActions(stuProfile) {
       shiftUiState.activeStamp = 'select';
     }
 
-    renderApp(appData, { shiftUiState });
+    renderAllViews();
 
     // モバイル等の狭い画面で日付選択時に下のシフト編集エリアへスムーズにスクロール
     if (window.matchMedia?.('(max-width: 600px)').matches) {
@@ -563,13 +636,141 @@ function bindShiftCalendarActions(stuProfile) {
   });
 }
 
+async function copyTextToClipboard(text) {
+  if (navigator.clipboard?.writeText) {
+    try {
+      await navigator.clipboard.writeText(text);
+      return true;
+    } catch {
+      // Clipboard API 制限時は下のテキストエリア経由へフォールバック
+    }
+  }
+
+  try {
+    const textarea = document.createElement('textarea');
+    textarea.value = text;
+    textarea.setAttribute('readonly', '');
+    textarea.setAttribute('aria-hidden', 'true');
+    document.body.appendChild(textarea);
+    textarea.select();
+    const copied = document.execCommand('copy');
+    textarea.remove();
+    return Boolean(copied);
+  } catch {
+    return false;
+  }
+}
+
+function formatMonthlyShiftText(stu) {
+  const summary = calcStudentShiftSummary(stu);
+  if (summary.monthShiftDetails.length === 0) return '';
+
+  const { year, month } = parseYearMonth(summary.shiftMonth);
+  const lines = summary.monthShiftDetails.map((s) => {
+    const [, m, d] = s.date.split('-').map(Number);
+    const weekday = new Date(year, m - 1, d).getDay();
+    const wdLabel = WEEKDAY_LABELS_JA[weekday] || '';
+    return `${m}/${d}(${wdLabel}) ${s.startTime}〜${s.endTime} ${s.label}`;
+  });
+
+  return [
+    `【${year}年${month}月 シフト予定】`,
+    ...lines,
+    `合計：${summary.activeShiftDays}日 / ${summary.totalHours}時間`
+  ].join('\n');
+}
+
 /**
- * 選択日のシフト削除・保存済みシフト選択/編集/削除・新規シフトフォームを登録します。
+ * 曜日一括シフト登録・シフト表テキストコピー・日別シフト編集/削除・テンプレート操作を登録します。
  */
 function bindShiftTemplateAndFormActions(stuProfile) {
-  bindListDelete('selected-day-list', 'delete-cal-shift', (id) => {
+  byId('selected-day-list')?.addEventListener('click', (event) => {
+    const editBtn = event.target.closest('[data-action="edit-cal-shift"]');
+    if (!editBtn) return;
+    openEditModal(appData, 'cal-shift', Number(editBtn.dataset.id));
+  });
+
+  bindListDelete(
+    'selected-day-list',
+    'delete-cal-shift',
+    (id) => {
+      const stu = stuProfile();
+      const beforeLen = stu.calendarShifts.length;
+      stu.calendarShifts = stu.calendarShifts.filter((entry) => entry.id !== id);
+      return stu.calendarShifts.length !== beforeLen;
+    },
+    'シフトを1件削除しました'
+  );
+
+  byId('btn-copy-shift-text')?.addEventListener('click', async () => {
     const stu = stuProfile();
-    stu.calendarShifts = stu.calendarShifts.filter((entry) => entry.id !== id);
+    const text = formatMonthlyShiftText(stu);
+    if (!text) {
+      setStatusMessage('shift-copy-status', '表示中の月にコピーできるシフトがありません。', true);
+      return;
+    }
+    const ok = await copyTextToClipboard(text);
+    setStatusMessage(
+      'shift-copy-status',
+      ok ? '今月のシフト予定をクリップボードにコピーしました。' : 'コピーに失敗しました。',
+      !ok
+    );
+  });
+
+  byId('btn-toggle-bulk-shift')?.addEventListener('click', () => {
+    shiftUiState.isBulkPanelOpen = !shiftUiState.isBulkPanelOpen;
+    renderAllViews();
+  });
+
+  byId('bulk-weekday-picker')?.addEventListener('click', (event) => {
+    const btn = event.target.closest('.weekday-btn[data-weekday]');
+    if (!btn) return;
+    const wd = Number(btn.dataset.weekday);
+    if (shiftUiState.bulkWeekdays.has(wd)) {
+      shiftUiState.bulkWeekdays.delete(wd);
+    } else {
+      shiftUiState.bulkWeekdays.add(wd);
+    }
+    renderAllViews();
+  });
+
+  byId('btn-apply-bulk-shift')?.addEventListener('click', () => {
+    const stu = stuProfile();
+    const tplId = Number(byId('bulk-shift-template')?.value);
+    const tpl = stu.shiftTemplates.find((t) => t.id === tplId);
+    if (!tpl) {
+      setStatusMessage('shift-copy-status', '先にシフト内容を1つ以上保存してください。', true);
+      return;
+    }
+    if (shiftUiState.bulkWeekdays.size === 0) {
+      setStatusMessage('shift-copy-status', '登録する曜日を1つ以上選択してください。', true);
+      return;
+    }
+
+    const { year, month } = parseYearMonth(stu.shiftMonth);
+    const ymPrefix = formatYearMonth(year, month);
+    const daysInMonth = new Date(year, month, 0).getDate();
+    const snapshot = cloneAppDataSnapshot();
+    let addedCount = 0;
+
+    for (let day = 1; day <= daysInMonth; day += 1) {
+      const weekday = new Date(year, month - 1, day).getDay();
+      if (!shiftUiState.bulkWeekdays.has(weekday)) continue;
+      const dateStr = `${ymPrefix}-${String(day).padStart(2, '0')}`;
+      const alreadyExists = stu.calendarShifts.some((s) => s.date === dateStr && matchesShiftTemplate(s, tpl));
+      if (alreadyExists) continue;
+      appendCalendarShift(stu, tpl, dateStr, tpl.id);
+      addedCount += 1;
+    }
+
+    if (addedCount === 0) {
+      setStatusMessage('shift-copy-status', '選択した曜日にはすでに同じシフトが登録されています。');
+      return;
+    }
+
+    commit();
+    setStatusMessage('shift-copy-status', `${addedCount}日分のシフトを一括登録しました。`);
+    showUndoForSnapshot(`${addedCount}日分のシフトを一括登録しました`, snapshot);
   });
 
   byId('saved-shift-templates')?.addEventListener('click', (event) => {
@@ -593,17 +794,24 @@ function bindShiftTemplateAndFormActions(stuProfile) {
     if (delBtn) {
       const id = Number(delBtn.dataset.id);
       const stu = stuProfile();
+      const beforeLen = stu.shiftTemplates.length;
+      const snapshot = cloneAppDataSnapshot();
+      const prevStamp = shiftUiState.activeStamp;
       stu.shiftTemplates = stu.shiftTemplates.filter((t) => t.id !== id);
+      if (stu.shiftTemplates.length === beforeLen) return;
       if (shiftUiState.activeStamp === `tpl:${id}`) {
         shiftUiState.activeStamp = 'select';
       }
       commit();
+      showUndoForSnapshot('保存済みシフトを削除しました', snapshot, () => {
+        shiftUiState.activeStamp = prevStamp;
+      });
     }
   });
 
   byId('btn-toggle-shift-form')?.addEventListener('click', () => {
     shiftUiState.isNewShiftFormOpen = !shiftUiState.isNewShiftFormOpen;
-    renderApp(appData, { shiftUiState });
+    renderAllViews();
   });
 
   // 新規シフトを「選択した日に追加」（保存チェックがONなら次回以降選べるようテンプレートも保存）
@@ -671,10 +879,17 @@ function bindShiftDeductionActions(stuProfile) {
   });
 
   bindListToggle('shift-deduction-list', 'toggle-deduction', () => stuProfile().shiftDeductions);
-  bindListDelete('shift-deduction-list', 'delete-deduction', (id) => {
-    const stu = stuProfile();
-    stu.shiftDeductions = stu.shiftDeductions.filter((entry) => entry.id !== id);
-  });
+  bindListDelete(
+    'shift-deduction-list',
+    'delete-deduction',
+    (id) => {
+      const stu = stuProfile();
+      const beforeLen = stu.shiftDeductions.length;
+      stu.shiftDeductions = stu.shiftDeductions.filter((entry) => entry.id !== id);
+      return stu.shiftDeductions.length !== beforeLen;
+    },
+    '手当・差し引き項目を削除しました'
+  );
 }
 
 /**
@@ -694,10 +909,44 @@ function bindExpenseSections() {
     newVarDateEl.value = getTodayDateString();
   }
 
-  // クイック出費メモ
+  // クイック出費メモ（メモ・金額チップ・最近の出費ワンタップ）
   byId('quick-expense-form')?.addEventListener('submit', (event) => {
     event.preventDefault();
-    addVarExpenseEntry('quick-cat', 'quick-amount');
+    addVarExpenseEntry('quick-cat', 'quick-amount', 'quick-memo');
+  });
+
+  byId('quick-amount-chips')?.addEventListener('click', (event) => {
+    const chip = event.target.closest('[data-quick-add]');
+    const amountEl = byId('quick-amount');
+    if (!chip || !amountEl) return;
+
+    const action = chip.dataset.quickAdd;
+    if (action === 'clear') {
+      amountEl.value = '';
+      amountEl.focus();
+      return;
+    }
+
+    const delta = Number(action);
+    if (!Number.isFinite(delta) || delta <= 0) return;
+    const current = Math.max(0, Number(amountEl.value) || 0);
+    amountEl.value = String(current + delta);
+  });
+
+  byId('quick-recent-chips')?.addEventListener('click', (event) => {
+    const chip = event.target.closest('[data-recent-amount]');
+    if (!chip) return;
+    const amount = Math.round(Number(chip.dataset.recentAmount) || 0);
+    if (amount <= 0) return;
+
+    getActiveProfile(appData).varExpenses.push({
+      id: generateId(),
+      date: getTodayDateString(),
+      category: String(chip.dataset.recentCat || 'その他'),
+      memo: String(chip.dataset.recentMemo || ''),
+      amount
+    });
+    commit();
   });
 
   // 固定費の追加・ON/OFF切替・編集・削除
@@ -728,9 +977,146 @@ function bindExpenseSections() {
     if (!editBtn) return;
     openEditModal(appData, 'fixed', Number(editBtn.dataset.id));
   });
-  bindListDelete('fixed-list', 'delete-fixed', (id) => {
+  bindListDelete(
+    'fixed-list',
+    'delete-fixed',
+    (id) => {
+      const profile = getActiveProfile(appData);
+      const beforeLen = profile.fixedExpenses.length;
+      profile.fixedExpenses = profile.fixedExpenses.filter((entry) => entry.id !== id);
+      return profile.fixedExpenses.length !== beforeLen;
+    },
+    '固定費を1件削除しました'
+  );
+
+  // 支出カレンダー（ノーマネーデー・月移動・日付絞り込み）
+  const moveExpenseMonth = (nextYm) => {
+    expenseUiState.month = nextYm;
+    if (expenseUiState.selectedDate && !expenseUiState.selectedDate.startsWith(`${nextYm}-`)) {
+      expenseUiState.selectedDate = '';
+    }
+    renderAllViews();
+  };
+
+  byId('btn-exp-cal-prev')?.addEventListener('click', () => {
+    moveExpenseMonth(shiftYearMonth(expenseUiState.month, -1));
+  });
+  byId('btn-exp-cal-next')?.addEventListener('click', () => {
+    moveExpenseMonth(shiftYearMonth(expenseUiState.month, 1));
+  });
+  byId('btn-exp-cal-today')?.addEventListener('click', () => {
+    expenseUiState.month = getCurrentYearMonth();
+    expenseUiState.selectedDate = '';
+    renderAllViews();
+  });
+
+  byId('expense-calendar-grid')?.addEventListener('click', (event) => {
+    const cell = event.target.closest('.exp-cal-cell[data-date]');
+    if (!cell) return;
+    const dateStr = cell.dataset.date;
+    if (!isValidDateString(dateStr)) return;
+
+    if (expenseUiState.selectedDate === dateStr) {
+      expenseUiState.selectedDate = '';
+    } else {
+      expenseUiState.selectedDate = dateStr;
+      const dateInput = byId('new-var-date');
+      if (dateInput) dateInput.value = dateStr;
+    }
+    renderAllViews();
+  });
+
+  byId('btn-exp-filter-clear')?.addEventListener('click', () => {
+    expenseUiState.selectedDate = '';
+    renderAllViews();
+  });
+
+  // カスタムカテゴリ＆月予算管理
+  byId('btn-toggle-cat-manager')?.addEventListener('click', () => {
+    expenseUiState.isCatManagerOpen = !expenseUiState.isCatManagerOpen;
+    renderAllViews();
+  });
+
+  const handleAddCategory = () => {
+    const inputEl = byId('cat-new-name');
+    if (!inputEl) return;
+    const name = inputEl.value.trim().slice(0, 20);
+    if (!name) return;
+
     const profile = getActiveProfile(appData);
-    profile.fixedExpenses = profile.fixedExpenses.filter((entry) => entry.id !== id);
+    const normalized = normalizeProfileCategories(profile, appData.mode);
+    if (normalized.categories.includes(name) || normalized.categories.length >= 20) {
+      inputEl.value = '';
+      return;
+    }
+
+    const otherIdx = normalized.categories.indexOf('その他');
+    if (otherIdx >= 0) {
+      normalized.categories.splice(otherIdx, 0, name);
+    } else {
+      normalized.categories.push(name);
+    }
+    profile.categories = normalized.categories;
+    profile.categoryBudgets = normalized.categoryBudgets;
+    inputEl.value = '';
+    commit({ forceSyncInputs: true });
+  };
+
+  byId('btn-add-category')?.addEventListener('click', handleAddCategory);
+  byId('cat-new-name')?.addEventListener('keydown', (event) => {
+    if (event.key === 'Enter') {
+      event.preventDefault();
+      handleAddCategory();
+    }
+  });
+
+  const handleCatBudgetChange = (event, forceSyncInputs) => {
+    const inputEl = event.target.closest('.cat-budget-input[data-action="cat-budget"]');
+    if (!inputEl) return;
+    const cat = inputEl.dataset.cat;
+    if (!cat) return;
+
+    const profile = getActiveProfile(appData);
+    if (!profile.categoryBudgets || typeof profile.categoryBudgets !== 'object') {
+      profile.categoryBudgets = {};
+    }
+    const rawVal = Number(inputEl.value);
+    if (Number.isFinite(rawVal) && rawVal > 0) {
+      profile.categoryBudgets[cat] = Math.round(rawVal);
+    } else {
+      delete profile.categoryBudgets[cat];
+    }
+    commit({ forceSyncInputs });
+  };
+
+  byId('cat-budget-list')?.addEventListener('input', (event) => handleCatBudgetChange(event, false));
+  byId('cat-budget-list')?.addEventListener('change', (event) => handleCatBudgetChange(event, true));
+
+  byId('cat-budget-list')?.addEventListener('click', (event) => {
+    const delBtn = event.target.closest('[data-action="delete-category"]');
+    if (!delBtn) return;
+    const cat = delBtn.dataset.cat;
+    if (!cat || cat === 'その他') return;
+
+    const profile = getActiveProfile(appData);
+    const normalized = normalizeProfileCategories(profile, appData.mode);
+    if (!normalized.categories.includes(cat)) return;
+
+    const snapshot = cloneAppDataSnapshot();
+    profile.categories = normalized.categories.filter((c) => c !== cat);
+    profile.categoryBudgets = normalized.categoryBudgets;
+    delete profile.categoryBudgets[cat];
+    commit({ forceSyncInputs: true });
+    showUndoForSnapshot(`カテゴリ「${cat}」を削除しました`, snapshot);
+  });
+
+  byId('btn-reset-categories')?.addEventListener('click', () => {
+    const snapshot = cloneAppDataSnapshot();
+    const profile = getActiveProfile(appData);
+    profile.categories = [...getCategoriesForMode(appData.mode)];
+    profile.categoryBudgets = {};
+    commit({ forceSyncInputs: true });
+    showUndoForSnapshot('カテゴリと月予算を初期値に戻しました', snapshot);
   });
 
   // 変動費の追加・編集・削除
@@ -745,38 +1131,82 @@ function bindExpenseSections() {
     openEditModal(appData, 'var', Number(editBtn.dataset.id));
   });
 
-  bindListDelete('var-list', 'delete-var', (id) => {
-    const profile = getActiveProfile(appData);
-    profile.varExpenses = profile.varExpenses.filter((entry) => entry.id !== id);
+  bindListDelete(
+    'var-list',
+    'delete-var',
+    (id) => {
+      const profile = getActiveProfile(appData);
+      const beforeLen = profile.varExpenses.length;
+      profile.varExpenses = profile.varExpenses.filter((entry) => entry.id !== id);
+      return profile.varExpenses.length !== beforeLen;
+    },
+    '変動費を1件削除しました'
+  );
+}
+
+function pushCurrentMonthHistorySnapshot(profile) {
+  const metrics = calcMetrics(appData);
+  const now = new Date();
+  const monthLabel = `${now.getFullYear()}年${now.getMonth() + 1}月`;
+  const modeLabel = appData.mode === APP_MODES.WORKER ? '社会人' : '学生';
+  const totalExpense = metrics.fixedTotal + metrics.varTotal;
+  const savedAmount = metrics.totalIncome - totalExpense;
+
+  profile.history.unshift({
+    id: generateId(),
+    monthLabel,
+    modeLabel,
+    totalIncome: metrics.totalIncome,
+    totalExpense,
+    savedAmount
   });
+  profile.history = profile.history.slice(0, MAX_HISTORY_ITEMS);
 }
 
 function bindHistorySection() {
   byId('btn-record-history')?.addEventListener('click', () => {
-    const profile = getActiveProfile(appData);
-    const metrics = calcMetrics(appData);
-    const now = new Date();
-    const monthLabel = `${now.getFullYear()}年${now.getMonth() + 1}月`;
-    const modeLabel = appData.mode === APP_MODES.WORKER ? '社会人' : '学生';
-    const totalExpense = metrics.fixedTotal + metrics.varTotal;
-    const savedAmount = metrics.totalIncome - totalExpense;
-
-    profile.history.unshift({
-      id: generateId(),
-      monthLabel,
-      modeLabel,
-      totalIncome: metrics.totalIncome,
-      totalExpense,
-      savedAmount
-    });
-    profile.history = profile.history.slice(0, MAX_HISTORY_ITEMS);
+    pushCurrentMonthHistorySnapshot(getActiveProfile(appData));
     commit();
   });
 
-  bindListDelete('history-list', 'delete-history', (id) => {
+  byId('btn-start-new-month')?.addEventListener('click', () => {
+    if (!window.confirm('今月の収支を履歴に保存し、変動費をリセットして新しい月を始めますか？')) {
+      return;
+    }
+
+    const snapshot = cloneAppDataSnapshot();
+    const prevExpenseUi = { ...expenseUiState };
+    const prevSelectedShiftDate = shiftUiState.selectedDate;
+
     const profile = getActiveProfile(appData);
-    profile.history = profile.history.filter((entry) => entry.id !== id);
+    pushCurrentMonthHistorySnapshot(profile);
+    profile.varExpenses = [];
+
+    const currentYm = getCurrentYearMonth();
+    appData.profiles.student.shiftMonth = currentYm;
+    shiftUiState.selectedDate = getDefaultSelectedDateForMonth(currentYm);
+    expenseUiState.month = currentYm;
+    expenseUiState.selectedDate = '';
+
+    commit({ forceSyncInputs: true });
+    showUndoForSnapshot('新しい月を開始しました（先月分を履歴に保存）', snapshot, () => {
+      expenseUiState.month = prevExpenseUi.month;
+      expenseUiState.selectedDate = prevExpenseUi.selectedDate;
+      shiftUiState.selectedDate = prevSelectedShiftDate;
+    });
   });
+
+  bindListDelete(
+    'history-list',
+    'delete-history',
+    (id) => {
+      const profile = getActiveProfile(appData);
+      const beforeLen = profile.history.length;
+      profile.history = profile.history.filter((entry) => entry.id !== id);
+      return profile.history.length !== beforeLen;
+    },
+    '月次履歴を1件削除しました'
+  );
 }
 
 function bindFormulaActions() {
@@ -829,10 +1259,17 @@ function bindFormulaActions() {
     }
   });
 
-  bindListDelete('formula-list', 'delete-formula', (id) => {
-    const profile = getActiveProfile(appData);
-    profile.formulas = profile.formulas.filter((entry) => entry.id !== id);
-  });
+  bindListDelete(
+    'formula-list',
+    'delete-formula',
+    (id) => {
+      const profile = getActiveProfile(appData);
+      const beforeLen = profile.formulas.length;
+      profile.formulas = profile.formulas.filter((entry) => entry.id !== id);
+      return profile.formulas.length !== beforeLen;
+    },
+    '計算式を1件削除しました'
+  );
 }
 
 function bindBackupAndResetActions() {
@@ -853,6 +1290,18 @@ function bindBackupAndResetActions() {
     showBackupFeedback('学生・社会人両方のバックアップ（JSON）を書き出しました。');
   });
 
+  byId('btn-export-expense-csv')?.addEventListener('click', () => {
+    const profile = getActiveProfile(appData);
+    const modeLabel = appData.mode === APP_MODES.WORKER ? 'worker' : 'student';
+    const count = exportVarExpensesCsv(profile.varExpenses, modeLabel);
+    showBackupFeedback(`変動費明細（${count}件）をCSVで書き出しました。`);
+  });
+
+  byId('btn-export-shift-csv')?.addEventListener('click', () => {
+    const count = exportStudentShiftsCsv(appData.profiles.student);
+    showBackupFeedback(`表示中の月のシフト明細（${count}件）をCSVで書き出しました。`);
+  });
+
   const fileInput = byId('input-import-file');
   byId('btn-import-json')?.addEventListener('click', () => {
     if (!fileInput) return;
@@ -868,6 +1317,7 @@ function bindBackupAndResetActions() {
       const text = await file.text();
       appData = parseBackupJson(text);
       shiftUiState.activeStamp = 'select';
+      expenseUiState.selectedDate = '';
       commit({ forceSyncInputs: true });
       showBackupFeedback('バックアップからデータを復元しました。');
     } catch (err) {
@@ -875,26 +1325,33 @@ function bindBackupAndResetActions() {
     }
   });
 
-  const resetCurrentProfile = (buildProfileFn, confirmSuffix) => {
+  const resetCurrentProfile = (buildProfileFn, confirmSuffix, undoMessage) => {
     const modeName = appData.mode === APP_MODES.WORKER ? '社会人モード' : '学生モード';
     if (!window.confirm(`${modeName}${confirmSuffix}`)) return;
+    const snapshot = cloneAppDataSnapshot();
+    const prevStamp = shiftUiState.activeStamp;
     appData.profiles[appData.mode] = buildProfileFn(appData.mode);
     shiftUiState.activeStamp = 'select';
+    expenseUiState.selectedDate = '';
     commit({ forceSyncInputs: true });
     showBackupFeedback('');
+    showUndoForSnapshot(`${modeName}${undoMessage}`, snapshot, () => {
+      shiftUiState.activeStamp = prevStamp;
+    });
   };
 
   byId('btn-reset-sample')?.addEventListener('click', () => {
-    resetCurrentProfile(createDefaultProfile, 'のデータだけを初期サンプルに戻しますか？');
+    resetCurrentProfile(createDefaultProfile, 'のデータだけを初期サンプルに戻しますか？', 'を初期サンプルに戻しました');
   });
 
   byId('btn-clear-all')?.addEventListener('click', () => {
-    resetCurrentProfile(createEmptyProfile, 'のデータだけをゼロにリセットしますか？');
+    resetCurrentProfile(createEmptyProfile, 'のデータだけをゼロにリセットしますか？', 'のデータをリセットしました');
   });
 }
 
 function init() {
   setupPWA();
+  setupUndoToast();
   setupAuth({ getCurrentMode: () => appData.mode });
   initTimeSelectGroup('shift-start', '17:00');
   initTimeSelectGroup('shift-end', '21:30');
@@ -913,7 +1370,7 @@ function init() {
   bindBackupAndResetActions();
 
   ensureValidSelectedDate();
-  renderApp(appData, { forceSyncInputs: true, shiftUiState });
+  renderAllViews({ forceSyncInputs: true });
 
   // 現在のモードの説明ページが非表示でなければ初回案内を表示する
   if (!isGuideDismissed(appData.mode)) {

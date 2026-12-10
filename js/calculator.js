@@ -13,12 +13,14 @@ import {
   STANDARD_MONTHLY_WORK_HOURS,
   DAILY_BUDGET_WARN_THRESHOLD,
   WALL_WARN_PERCENT,
+  CATEGORY_BUDGET_WARN_PERCENT,
   getCategoriesForMode,
+  getRemainingDaysForCycle,
   getTodayDateString
-} from './constants.js?v=21';
-import { getActiveProfile } from './storage.js?v=21';
-import { evaluateMathExpression } from './formulaParser.js?v=21';
-import { calcStudentShiftSummary } from './shiftCalculator.js?v=21';
+} from './constants.js?v=22';
+import { getActiveProfile } from './storage.js?v=22';
+import { evaluateMathExpression } from './formulaParser.js?v=22';
+import { calcStudentShiftSummary } from './shiftCalculator.js?v=22';
 
 /**
  * 総務省のふるさと納税上限額目安表をベースにした簡易早見テーブル。
@@ -142,7 +144,10 @@ export function calcMetrics(appData) {
   const creditPending = isWorker ? (Number(profile.settings.creditPending) || 0) : 0;
   const reservedTotal = savingsGoal + investGoal + creditPending;
 
-  const daysLeft = Math.max(1, Number(profile.settings.daysLeft) || 1);
+  const autoDaysLeft = profile.settings.autoDaysLeft !== false;
+  const daysLeft = autoDaysLeft
+    ? getRemainingDaysForCycle(isWorker ? profile.settings.payday : 0)
+    : Math.max(1, Number(profile.settings.daysLeft) || 1);
   const totalOutflow = fixedTotal + varTotal + reservedTotal;
   const freeBalance = totalIncome - totalOutflow;
   const dailyBudget = Math.floor(freeBalance / daysLeft);
@@ -180,6 +185,7 @@ export function calcMetrics(appData) {
     creditPending,
     reservedTotal,
     totalOutflow,
+    autoDaysLeft,
     daysLeft,
     freeBalance,
     dailyBudget,
@@ -315,38 +321,87 @@ export function calcExpenseRatio(metrics) {
 }
 
 /**
- * 変動費を現在のモードのカテゴリ別に集計し、割合（%）付きの配列を返します。
+ * 変動費をカテゴリ別に集計し、構成比（%）および設定されたカテゴリ予算の消化状況を返します。
  *
  * @param {Array} varExpenses
  * @param {number} varTotal
  * @param {string} [mode]
- * @returns {Array<{category: string, amount: number, percent: number}>}
+ * @param {string[]|null} [customCategories]
+ * @param {Record<string, number>} [categoryBudgets]
+ * @returns {Array<{category: string, amount: number, percent: number, budget: number, budgetPercent: number, budgetStatus: 'safe'|'warn'|'danger', remainBudget: number}>}
  */
-export function calcCategoryBreakdown(varExpenses, varTotal, mode = APP_MODES.STUDENT) {
-  if (varTotal <= 0) return [];
+export function calcCategoryBreakdown(
+  varExpenses,
+  varTotal,
+  mode = APP_MODES.STUDENT,
+  customCategories = null,
+  categoryBudgets = {}
+) {
+  const baseCategories = Array.isArray(customCategories) && customCategories.length > 0
+    ? customCategories
+    : getCategoriesForMode(mode);
 
-  const categories = getCategoriesForMode(mode);
+  const categories = [];
+  const seen = new Set();
+  baseCategories.forEach((cat) => {
+    const name = String(cat ?? '').trim();
+    if (!name || seen.has(name)) return;
+    seen.add(name);
+    categories.push(name);
+  });
+  if (!seen.has('その他')) {
+    categories.push('その他');
+  }
+
   const sums = {};
   categories.forEach((cat) => {
     sums[cat] = 0;
   });
 
-  varExpenses.forEach((item) => {
-    const amount = Number(item.amount) || 0;
-    if (Object.prototype.hasOwnProperty.call(sums, item.category)) {
+  const safeExpenses = Array.isArray(varExpenses) ? varExpenses : [];
+  safeExpenses.forEach((item) => {
+    const amount = Number(item?.amount) || 0;
+    if (Object.prototype.hasOwnProperty.call(sums, item?.category)) {
       sums[item.category] += amount;
     } else {
       sums['その他'] += amount;
     }
   });
 
+  const safeBudgets = categoryBudgets && typeof categoryBudgets === 'object' ? categoryBudgets : {};
+  const safeVarTotal = Number(varTotal) || 0;
+
   return categories
-    .filter((cat) => sums[cat] > 0)
-    .map((cat) => ({
-      category: cat,
-      amount: sums[cat],
-      percent: Math.round((sums[cat] / varTotal) * 100)
-    }));
+    .map((cat) => {
+      const amount = sums[cat];
+      const rawBudget = Number(safeBudgets[cat]) || 0;
+      const budget = rawBudget > 0 ? Math.round(rawBudget) : 0;
+      return { cat, amount, budget };
+    })
+    .filter(({ amount, budget }) => amount > 0 || budget > 0)
+    .map(({ cat, amount, budget }) => {
+      const percent = safeVarTotal > 0 ? Math.round((amount / safeVarTotal) * 100) : 0;
+      const budgetPercent = budget > 0 ? Math.round((amount / budget) * 100) : 0;
+      let budgetStatus = 'safe';
+      if (budget > 0) {
+        if (amount > budget) {
+          budgetStatus = 'danger';
+        } else if (budgetPercent >= CATEGORY_BUDGET_WARN_PERCENT) {
+          budgetStatus = 'warn';
+        }
+      }
+      const remainBudget = budget > 0 ? budget - amount : 0;
+
+      return {
+        category: cat,
+        amount,
+        percent,
+        budget,
+        budgetPercent,
+        budgetStatus,
+        remainBudget
+      };
+    });
 }
 
 /**

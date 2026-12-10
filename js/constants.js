@@ -7,7 +7,7 @@
  */
 
 /** 画面ヘッダーに表示するアプリバージョン表記 */
-export const APP_VERSION = '1.5.2';
+export const APP_VERSION = '2.0.0';
 
 /** 利用モードを表す定数 */
 export const APP_MODES = {
@@ -152,6 +152,9 @@ export const DAILY_BUDGET_WARN_THRESHOLD = 1000;
 
 /** 扶養の壁／副業の壁などの進捗が警告色（オレンジ）になる割合（%） */
 export const WALL_WARN_PERCENT = 85;
+
+/** カテゴリ別予算の消化率が警告色（オレンジ）になる割合（%） */
+export const CATEGORY_BUDGET_WARN_PERCENT = 85;
 
 /** 残り日数・給料日入力の上限値（日） */
 export const MAX_DAYS_IN_MONTH = 31;
@@ -419,6 +422,7 @@ export function createStudentDefaultProfile() {
   return {
     settings: {
       savingsGoal: 15000,
+      autoDaysLeft: true,
       daysLeft: getRemainingDaysInMonth()
     },
     income: {
@@ -450,6 +454,8 @@ export function createStudentDefaultProfile() {
       { id: 103, date: '', category: '交際費', memo: 'サークル飲み会', amount: 3500 },
       { id: 104, date: '', category: '交通費', memo: '定期外移動', amount: 640 }
     ],
+    categories: [...getCategoriesForMode(APP_MODES.STUDENT)],
+    categoryBudgets: {},
     formulas: STUDENT_FORMULA_PRESETS.map((preset, idx) => ({
       id: 201 + idx,
       ...preset
@@ -466,6 +472,7 @@ export function createWorkerDefaultProfile() {
   return {
     settings: {
       payday: 25,
+      autoDaysLeft: true,
       daysLeft: getRemainingDaysForCycle(25),
       savingsGoal: 30000,
       investGoal: 20000,
@@ -494,6 +501,8 @@ export function createWorkerDefaultProfile() {
       { id: 1103, date: '', category: '日用品・美容', memo: '日用品まとめ買い', amount: 2800 },
       { id: 1104, date: '', category: '交通費', memo: '休日カフェ・移動', amount: 1200 }
     ],
+    categories: [...getCategoriesForMode(APP_MODES.WORKER)],
+    categoryBudgets: {},
     formulas: WORKER_FORMULA_PRESETS.map((preset, idx) => ({
       id: 1201 + idx,
       ...preset
@@ -523,6 +532,7 @@ export function createEmptyProfile(mode) {
     return {
       settings: {
         payday: 25,
+        autoDaysLeft: true,
         daysLeft: getRemainingDaysForCycle(25),
         savingsGoal: 0,
         investGoal: 0,
@@ -541,6 +551,8 @@ export function createEmptyProfile(mode) {
       },
       fixedExpenses: [],
       varExpenses: [],
+      categories: [...getCategoriesForMode(APP_MODES.WORKER)],
+      categoryBudgets: {},
       formulas: [],
       history: []
     };
@@ -549,6 +561,7 @@ export function createEmptyProfile(mode) {
   return {
     settings: {
       savingsGoal: 0,
+      autoDaysLeft: true,
       daysLeft: getRemainingDaysInMonth()
     },
     income: {
@@ -568,6 +581,8 @@ export function createEmptyProfile(mode) {
     shiftDeductions: [],
     fixedExpenses: [],
     varExpenses: [],
+    categories: [...getCategoriesForMode(APP_MODES.STUDENT)],
+    categoryBudgets: {},
     formulas: [],
     history: []
   };

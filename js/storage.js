@@ -22,11 +22,12 @@ import {
   SHIFT_ADJUSTMENT_SIGNS,
   SHIFT_COLORS,
   normalizeMode,
+  getCategoriesForMode,
   getCurrentYearMonth,
   createDefaultData,
   createStudentDefaultProfile,
   createWorkerDefaultProfile
-} from './constants.js?v=21';
+} from './constants.js?v=22';
 import {
   isValidDateString,
   parseYearMonth,
@@ -36,7 +37,7 @@ import {
   sortCalendarShifts,
   normalizeShiftColor,
   normalizeHourlyWage
-} from './shiftCalculator.js?v=21';
+} from './shiftCalculator.js?v=22';
 
 let lastGeneratedId = 0;
 
@@ -99,6 +100,58 @@ function toFiniteNumber(value, fallback, min = -Infinity, max = Infinity) {
     return fallback;
   }
   return Math.min(max, Math.max(min, num));
+}
+
+/**
+ * プロファイルごとのカスタムカテゴリ一覧とカテゴリ別予算マップを正規化します。
+ * 常に「その他」が含まれること、最大20文字・最大20カテゴリに収まることを保証します。
+ *
+ * @param {unknown} raw
+ * @param {string} [mode]
+ * @returns {{ categories: string[], categoryBudgets: Record<string, number> }}
+ */
+export function normalizeProfileCategories(raw, mode = APP_MODES.STUDENT) {
+  const safeMode = normalizeMode(mode);
+  const defaultCats = getCategoriesForMode(safeMode);
+  const rawList = Array.isArray(raw?.categories) && raw.categories.length > 0
+    ? raw.categories
+    : defaultCats;
+
+  const categories = [];
+  const seen = new Set();
+
+  for (const entry of rawList) {
+    const name = String(entry ?? '').trim().slice(0, 20);
+    if (!name || seen.has(name)) continue;
+    seen.add(name);
+    categories.push(name);
+    if (categories.length >= 20) break;
+  }
+
+  if (!seen.has('その他')) {
+    if (categories.length >= 20) {
+      categories[19] = 'その他';
+    } else {
+      categories.push('その他');
+    }
+  }
+
+  const rawBudgets = raw?.categoryBudgets && typeof raw.categoryBudgets === 'object' && !Array.isArray(raw.categoryBudgets)
+    ? raw.categoryBudgets
+    : {};
+  const categoryBudgets = {};
+  const allowedSet = new Set(categories);
+
+  for (const [key, val] of Object.entries(rawBudgets)) {
+    const catName = String(key ?? '').trim().slice(0, 20);
+    if (!catName || !allowedSet.has(catName)) continue;
+    const amount = Math.round(toFiniteNumber(val, 0, 0));
+    if (amount > 0) {
+      categoryBudgets[catName] = amount;
+    }
+  }
+
+  return { categories, categoryBudgets };
 }
 
 /**
@@ -284,6 +337,7 @@ function normalizeStudentProfile(raw) {
   const rawSettings = raw.settings && typeof raw.settings === 'object' ? raw.settings : {};
   const rawIncome = raw.income && typeof raw.income === 'object' ? raw.income : {};
   const lists = normalizeProfileLists(raw, defaults);
+  const categoryData = normalizeProfileCategories(raw, APP_MODES.STUDENT);
 
   const rawUnit = Number(rawIncome.timeUnit);
   const timeUnit = SHIFT_TIME_UNITS.includes(rawUnit) ? rawUnit : DEFAULT_SHIFT_TIME_UNIT;
@@ -382,6 +436,7 @@ function normalizeStudentProfile(raw) {
   return {
     settings: {
       savingsGoal: toFiniteNumber(rawSettings.savingsGoal, defaults.settings.savingsGoal, 0),
+      autoDaysLeft: rawSettings.autoDaysLeft !== false,
       daysLeft: toFiniteNumber(rawSettings.daysLeft, defaults.settings.daysLeft, 1, MAX_DAYS_IN_MONTH)
     },
     income: {
@@ -399,6 +454,7 @@ function normalizeStudentProfile(raw) {
     shiftTemplates,
     calendarShifts,
     shiftDeductions,
+    ...categoryData,
     ...lists
   };
 }
@@ -458,6 +514,7 @@ function normalizeWorkerProfile(raw) {
   const rawSettings = raw.settings && typeof raw.settings === 'object' ? raw.settings : {};
   const rawWorker = raw.workerIncome && typeof raw.workerIncome === 'object' ? raw.workerIncome : {};
   const lists = normalizeProfileLists(raw, defaults);
+  const categoryData = normalizeProfileCategories(raw, APP_MODES.WORKER);
 
   const allowedFamilyTypes = ['single', 'spouse', 'spouse_teen'];
   const familyType = allowedFamilyTypes.includes(rawWorker.familyType)
@@ -467,6 +524,7 @@ function normalizeWorkerProfile(raw) {
   return {
     settings: {
       payday: Math.round(toFiniteNumber(rawSettings.payday, defaults.settings.payday, 0, MAX_DAYS_IN_MONTH)),
+      autoDaysLeft: rawSettings.autoDaysLeft !== false,
       daysLeft: toFiniteNumber(rawSettings.daysLeft, defaults.settings.daysLeft, 1, MAX_DAYS_IN_MONTH),
       savingsGoal: toFiniteNumber(rawSettings.savingsGoal, defaults.settings.savingsGoal, 0),
       investGoal: toFiniteNumber(rawSettings.investGoal, defaults.settings.investGoal, 0),
@@ -483,6 +541,7 @@ function normalizeWorkerProfile(raw) {
       furusatoDonated: toFiniteNumber(rawWorker.furusatoDonated, defaults.workerIncome.furusatoDonated, 0),
       ytdSideProfit: toFiniteNumber(rawWorker.ytdSideProfit, defaults.workerIncome.ytdSideProfit, 0)
     },
+    ...categoryData,
     ...lists
   };
 }

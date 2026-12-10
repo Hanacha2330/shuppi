@@ -6,16 +6,16 @@
  * 日別シフト編集・保存済みシフト選択・まかない/交通費差し引きを描画します。
  */
 
-import { SHIFT_DEDUCTION_TYPES, SHIFT_ADJUSTMENT_SIGNS, getTodayDateString } from './constants.js?v=21';
-import { formatYen } from './calculator.js?v=21';
-import { byId, setText, escapeHtml } from './domUtils.js?v=21';
+import { SHIFT_DEDUCTION_TYPES, SHIFT_ADJUSTMENT_SIGNS, getTodayDateString } from './constants.js?v=22';
+import { formatYen } from './calculator.js?v=22';
+import { byId, setText, escapeHtml } from './domUtils.js?v=22';
 import {
   formatYearMonthJa,
   formatDateHeadingJa,
   formatDurationMinutes,
   getDefaultSelectedDateForMonth,
   matchesShiftTemplate
-} from './shiftCalculator.js?v=21';
+} from './shiftCalculator.js?v=22';
 
 function formatDeductionAmount(amount) {
   return amount > 0 ? `-${formatYen(amount)}` : '¥0';
@@ -195,6 +195,7 @@ function renderSelectedDayEditor(shiftSummary, selectedDate) {
           </div>
           <div class="list-left list-actions">
             <span class="num item-amount">${formatYen(s.pay)}</span>
+            <button type="button" class="btn-edit-text" data-action="edit-cal-shift" data-id="${s.id}">編集</button>
             <button type="button" class="btn-danger-text" data-action="delete-cal-shift" data-id="${s.id}">削除</button>
           </div>
         </div>
@@ -257,6 +258,52 @@ function renderDeductionsList(shiftSummary) {
 }
 
 /**
+ * 曜日一括登録パネル内のテンプレート選択肢と曜日ボタン状態を同期します。
+ */
+function renderBulkShiftControls(shiftSummary, shiftUiState) {
+  const selectEl = byId('bulk-shift-template');
+  const applyBtn = byId('btn-apply-bulk-shift');
+  const templates = shiftSummary.templateDetails || [];
+
+  if (selectEl) {
+    const prevVal = selectEl.value;
+    if (templates.length === 0) {
+      selectEl.innerHTML = '<option value="">先にシフト内容を保存してください</option>';
+      selectEl.disabled = true;
+    } else {
+      selectEl.disabled = false;
+      selectEl.innerHTML = templates.map((tpl) => (
+        `<option value="${tpl.id}">${escapeHtml(tpl.label)}（${escapeHtml(tpl.startTime)}〜${escapeHtml(tpl.endTime)} / ${formatYen(tpl.pay)}）</option>`
+      )).join('');
+      if (templates.some((tpl) => String(tpl.id) === prevVal)) {
+        selectEl.value = prevVal;
+      }
+    }
+  }
+  if (applyBtn) {
+    applyBtn.disabled = templates.length === 0;
+  }
+
+  const bulkPanel = byId('shift-bulk-panel');
+  const bulkToggleBtn = byId('btn-toggle-bulk-shift');
+  const isBulkOpen = Boolean(shiftUiState.isBulkPanelOpen);
+  if (bulkPanel) bulkPanel.hidden = !isBulkOpen;
+  if (bulkToggleBtn) {
+    bulkToggleBtn.setAttribute('aria-expanded', String(isBulkOpen));
+    bulkToggleBtn.classList.toggle('is-active', isBulkOpen);
+  }
+
+  const selectedWeekdays = shiftUiState.bulkWeekdays instanceof Set
+    ? shiftUiState.bulkWeekdays
+    : new Set(Array.isArray(shiftUiState.bulkWeekdays) ? shiftUiState.bulkWeekdays : []);
+  byId('bulk-weekday-picker')?.querySelectorAll('.weekday-btn[data-weekday]').forEach((btn) => {
+    const isActive = selectedWeekdays.has(Number(btn.dataset.weekday));
+    btn.classList.toggle('active', isActive);
+    btn.setAttribute('aria-pressed', String(isActive));
+  });
+}
+
+/**
  * 学生モードの「カレンダー型シフト＋保存シフト選択＋手当・差し引き＋給料見込み」全体を描画します。
  *
  * @param {object} metrics
@@ -287,6 +334,7 @@ export function renderStudentShiftSection(metrics, shiftUiState = {}) {
 
   renderStampBar(shiftSummary, shiftUiState.activeStamp || 'select');
   renderCalendarGrid(shiftSummary, selectedDate);
+  renderBulkShiftControls(shiftSummary, shiftUiState);
 
   const isZoomed = Boolean(shiftUiState.isZoomed);
   const wrapEl = byId('shift-calendar-wrap');
