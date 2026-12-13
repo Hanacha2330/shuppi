@@ -14,13 +14,13 @@ import {
   FIREBASE_SDK_VERSION,
   FIREBASE_CONFIG,
   isFirebaseConfigured
-} from './firebaseConfig.js?v=22';
+} from './firebaseConfig.js?v=23';
 import {
   closeOtherModals,
   bindModalBackdropClose,
   setAuthModalVisible
-} from './modals.js?v=22';
-import { byId, setText, setStatusMessage } from './domUtils.js?v=22';
+} from './modals.js?v=23';
+import { byId, setText, setStatusMessage } from './domUtils.js?v=23';
 
 /** 認証状態（未ログイン時は null） */
 let currentUser = null;

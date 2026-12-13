@@ -6,9 +6,9 @@
  * スマホ向けインストール案内モーダルの開閉と背面スクロールロックを一元管理します。
  */
 
-import { APP_VERSION, APP_MODES, APP_THEMES, MODE_GUIDE_CONTENT, normalizeMode } from './constants.js?v=22';
-import { isGuideDismissed, loadThemePreference } from './storage.js?v=22';
-import { byId } from './domUtils.js?v=22';
+import { APP_VERSION, APP_MODES, APP_THEMES, MODE_GUIDE_CONTENT, normalizeMode } from './constants.js?v=23';
+import { isGuideDismissed, loadThemePreference } from './storage.js?v=23';
+import { byId } from './domUtils.js?v=23';
 
 /** 設定モーダルが開いているかを返します */
 export function isSettingsOpen() {
@@ -40,6 +40,12 @@ export function isAuthModalOpen() {
   return Boolean(el && !el.hidden);
 }
 
+/** 選択日シフト編集ボトムシートが開いているかを返します */
+export function isDaySheetOpen() {
+  const el = byId('selected-day-modal');
+  return Boolean(el && !el.hidden);
+}
+
 /**
  * いずれかのモーダルが開いているあいだは背面ページのスクロールを止めます。
  * モーダル間の連続切り替えでもロックが途切れないように一元管理します。
@@ -47,7 +53,12 @@ export function isAuthModalOpen() {
 export function syncModalScrollLock() {
   document.body.classList.toggle(
     'modal-open',
-    isSettingsOpen() || isGuideOpen() || isInstallModalOpen() || isEditModalOpen() || isAuthModalOpen()
+    isSettingsOpen()
+      || isGuideOpen()
+      || isInstallModalOpen()
+      || isEditModalOpen()
+      || isAuthModalOpen()
+      || isDaySheetOpen()
   );
 }
 
@@ -63,6 +74,7 @@ export function closeOtherModals(exceptModalId = null, mode = APP_MODES.STUDENT)
   if (exceptModalId !== 'install-modal' && isInstallModalOpen()) setInstallModalVisible(false);
   if (exceptModalId !== 'edit-modal' && isEditModalOpen()) setEditModalVisible(false);
   if (exceptModalId !== 'auth-modal' && isAuthModalOpen()) setAuthModalVisible(false);
+  if (exceptModalId !== 'selected-day-modal' && isDaySheetOpen()) setDaySheetVisible(false);
 }
 
 /**
@@ -289,5 +301,17 @@ export function setAuthModalVisible(visible, focusId = null) {
   toggleOverlayModal('auth-modal', visible, {
     triggerId: 'btn-open-auth',
     focusId: focusId || 'btn-close-auth'
+  });
+}
+
+/**
+ * 選択日シフト編集ボトムシートの表示・非表示を切り替えます。
+ *
+ * @param {boolean} visible
+ */
+export function setDaySheetVisible(visible) {
+  toggleOverlayModal('selected-day-modal', visible, {
+    triggerId: 'btn-open-day-sheet',
+    focusId: 'btn-close-day-sheet'
   });
 }

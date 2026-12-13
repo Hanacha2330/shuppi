@@ -797,6 +797,77 @@ input.is-auto-disabled {
 }
 
 /* カレンダーナビ＆スタンプ入力バー */
+.shift-top-strip {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  padding: 7px 10px;
+  margin-bottom: 8px;
+  border: 1px solid var(--border);
+  border-radius: 8px;
+  background: var(--bg-page);
+}
+
+.shift-top-main {
+  flex: 1 1 auto;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 1px;
+}
+
+.shift-top-pay-row {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  flex-wrap: nowrap;
+  min-width: 0;
+}
+
+.shift-top-strip .shift-page-summary-val {
+  font-size: 18px;
+  font-weight: 800;
+  line-height: 1.15;
+  color: var(--accent);
+  white-space: nowrap;
+}
+
+.shift-top-strip .tag {
+  font-size: 10.5px;
+  padding: 1px 6px;
+  white-space: nowrap;
+  flex-shrink: 0;
+}
+
+.shift-top-label,
+.shift-top-meta {
+  font-size: 11px;
+  color: var(--text-sub);
+  line-height: 1.25;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.shift-top-label {
+  font-weight: 600;
+}
+
+.shift-top-actions {
+  display: flex;
+  align-items: center;
+  gap: 5px;
+  flex-shrink: 0;
+}
+
+.shift-top-actions .btn-sm {
+  min-height: 32px;
+  padding: 4px 10px;
+  font-size: 12px;
+  white-space: nowrap;
+}
+
 .cal-toolbar {
   display: flex;
   flex-wrap: wrap;
@@ -806,16 +877,44 @@ input.is-auto-disabled {
   margin-bottom: 12px;
 }
 
+.cal-toolbar-shift {
+  flex-wrap: nowrap;
+  gap: 6px;
+  margin-bottom: 8px;
+}
+
 .cal-month-title {
   font-size: 16px;
   font-weight: 800;
   color: var(--text-main);
 }
 
+.cal-toolbar-shift .cal-month-title {
+  flex: 1 1 auto;
+  min-width: 0;
+  text-align: center;
+  font-size: 15px;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
 .cal-nav-right {
   display: flex;
   align-items: center;
   gap: 6px;
+}
+
+.cal-toolbar-shift #btn-cal-prev,
+.cal-toolbar-shift .cal-nav-right .btn {
+  min-height: 32px;
+  padding: 4px 10px;
+  font-size: 12px;
+}
+
+.cal-toolbar-shift .cal-nav-right {
+  flex-shrink: 0;
+  gap: 4px;
 }
 
 .btn-shift-zoom.is-active,
@@ -829,28 +928,37 @@ input.is-auto-disabled {
 }
 
 .shift-stamp-section {
-  margin-bottom: 10px;
+  margin-bottom: 8px;
 }
 
 .stamp-bar {
   display: flex;
-  flex-wrap: wrap;
+  flex-wrap: nowrap;
   gap: 6px;
-  margin-bottom: 6px;
+  margin-bottom: 5px;
+  overflow-x: auto;
+  -webkit-overflow-scrolling: touch;
+  scrollbar-width: none;
+}
+
+.stamp-bar::-webkit-scrollbar {
+  display: none;
 }
 
 .stamp-chip {
   display: inline-flex;
+  flex-shrink: 0;
   align-items: center;
-  min-height: 38px;
-  gap: 6px;
-  padding: 6px 12px;
+  min-height: 34px;
+  gap: 5px;
+  padding: 5px 11px;
   border-radius: 999px;
   border: 1px solid var(--border);
   background: var(--bg-card);
   color: var(--text-main);
-  font-size: 13px;
+  font-size: 12px;
   font-weight: 600;
+  white-space: nowrap;
   cursor: pointer;
 }
 
@@ -870,6 +978,9 @@ input.is-auto-disabled {
   font-size: 11px;
   color: var(--text-sub);
   margin-bottom: 0;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
 }
 
 /* 7列月間カレンダーグリッド（標準表示・拡大横スクロール表示） */
@@ -911,9 +1022,9 @@ input.is-auto-disabled {
 .cal-cell {
   min-height: 88px;
   padding: 6px 4px;
-  border: 1px solid var(--border);
+  border: 1px solid #CBD5E1;
   border-radius: 8px;
-  background: var(--bg-card);
+  background: #FFFFFF;
   display: flex;
   flex-direction: column;
   align-items: stretch;
@@ -931,7 +1042,7 @@ input.is-auto-disabled {
 }
 
 .cal-cell.has-shift {
-  background: var(--bg-page);
+  background: #F8FAFC;
 }
 
 .cal-cell.is-selected {
@@ -1123,11 +1234,21 @@ input.is-auto-disabled {
   justify-content: space-between;
   align-items: center;
   gap: 8px;
-  margin-bottom: 8px;
+  padding-bottom: 10px;
+  margin-bottom: 10px;
+  border-bottom: 1px solid var(--border);
+}
+
+.day-editor-title-wrap {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  min-width: 0;
+  flex: 1;
 }
 
 .day-editor-title {
-  font-size: 13px;
+  font-size: 14px;
   font-weight: 700;
   color: var(--text-main);
 }
@@ -1339,6 +1460,124 @@ input.is-auto-disabled {
 }
 
 /* ============================================================
+   9-B. セクション内サブタブ・ホーム折りたたみ目標カード
+   ============================================================ */
+.sub-tabs {
+  display: flex;
+  align-items: stretch;
+  gap: 4px;
+  padding: 4px;
+  margin-bottom: 10px;
+  border: 1px solid var(--border);
+  border-radius: 10px;
+  background: var(--bg-card);
+}
+
+.sub-tab-btn {
+  flex: 1 1 0;
+  min-width: 0;
+  min-height: 36px;
+  padding: 6px 8px;
+  border: none;
+  border-radius: 7px;
+  background: transparent;
+  color: var(--text-sub);
+  font-size: 12px;
+  font-weight: 700;
+  line-height: 1.2;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  cursor: pointer;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  transition: background-color 0.15s ease, color 0.15s ease, box-shadow 0.15s ease;
+}
+
+.sub-tab-btn:hover:not(.active) {
+  color: var(--text-main);
+  background: var(--bg-page);
+}
+
+.sub-tab-btn.active {
+  background: var(--accent);
+  color: #FFFFFF;
+  box-shadow: 0 1px 3px rgba(15, 23, 42, 0.14);
+}
+
+.goal-card {
+  padding: 12px 16px;
+}
+
+.goal-collapse-btn {
+  width: 100%;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  padding: 2px 0;
+  border: none;
+  background: transparent;
+  color: var(--text-main);
+  text-align: left;
+  cursor: pointer;
+}
+
+.goal-collapse-head {
+  flex: 1 1 auto;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+
+.goal-collapse-title {
+  font-size: 12.5px;
+  font-weight: 700;
+  color: var(--text-sub);
+  line-height: 1.3;
+}
+
+.goal-summary-line {
+  font-size: 13px;
+  font-weight: 700;
+  color: var(--accent);
+  line-height: 1.3;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.goal-collapse-chevron {
+  flex-shrink: 0;
+  width: 26px;
+  height: 26px;
+  border-radius: 6px;
+  background: var(--bg-page);
+  border: 1px solid var(--border);
+  color: var(--text-sub);
+  font-size: 12px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  transition: transform 0.18s ease, background-color 0.15s ease, color 0.15s ease;
+}
+
+.goal-collapse-btn[aria-expanded="true"] .goal-collapse-chevron {
+  transform: rotate(180deg);
+  background: var(--accent-light);
+  border-color: var(--accent);
+  color: var(--accent);
+}
+
+.goal-collapse-body {
+  margin-top: 10px;
+  padding-top: 10px;
+  border-top: 1px solid var(--border);
+}
+
+/* ============================================================
    10. ユーティリティ・動的ステータスクラス
    ============================================================ */
 .flex-1 {
@@ -1443,6 +1682,10 @@ input.is-auto-disabled {
   padding: 16px;
 }
 
+.modal-overlay-top {
+  z-index: 120;
+}
+
 .modal-overlay[hidden] {
   display: none !important;
 }
@@ -1465,6 +1708,10 @@ body.modal-open {
   animation: modalIn 0.18s ease-out;
 }
 
+.day-sheet-dialog {
+  max-width: 480px;
+}
+
 @keyframes modalIn {
   from {
     opacity: 0;
@@ -1473,6 +1720,17 @@ body.modal-open {
   to {
     opacity: 1;
     transform: translateY(0) scale(1);
+  }
+}
+
+@keyframes daySheetUp {
+  from {
+    opacity: 0;
+    transform: translateY(24px);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0);
   }
 }
 
@@ -2042,6 +2300,36 @@ body.modal-open {
 /* ダークモード時の視認性微調整 */
 body[data-theme="dark"] .modal-overlay {
   background: rgba(2, 6, 23, 0.72);
+}
+
+body[data-theme="dark"] .sub-tabs {
+  background: #111827;
+  border-color: #1E293B;
+}
+
+body[data-theme="dark"] .sub-tab-btn.active {
+  background: var(--accent);
+  color: #0F172A;
+}
+
+body[data-theme="dark"] .cal-cell {
+  background: #0F172A;
+  border-color: #1E293B;
+}
+
+body[data-theme="dark"] .cal-cell-empty {
+  background: transparent;
+  border-color: transparent;
+}
+
+body[data-theme="dark"] .cal-cell.has-shift {
+  background: #162032;
+  border-color: #334155;
+}
+
+body[data-theme="dark"] .cal-cell.is-selected {
+  border-color: var(--accent);
+  background: var(--accent-light);
 }
 
 body[data-theme="dark"] .progress-track {
@@ -2967,17 +3255,23 @@ body[data-mode="worker"] .undo-toast-action:hover {
   border-radius: 8px;
   background: var(--accent-light);
   display: flex;
+  flex-wrap: wrap;
   justify-content: space-between;
   align-items: center;
-  gap: 8px;
+  gap: 6px 8px;
 }
 
 .exp-filter-label {
-  flex: 1;
+  flex: 1 1 120px;
   min-width: 0;
   font-size: 12px;
   font-weight: 700;
   color: var(--accent);
+}
+
+.exp-filter-bar .btn-sm {
+  flex-shrink: 0;
+  white-space: nowrap;
 }
 
 /* B6: CSV エクスポートボタン行 */
@@ -3066,26 +3360,38 @@ body[data-theme="dark"] .exp-cal-cell.is-selected {
    ============================================================ */
 @media (max-width: 600px) {
   body {
-    padding-bottom: calc(80px + env(safe-area-inset-bottom));
+    padding-bottom: calc(76px + env(safe-area-inset-bottom));
   }
 
   .container {
-    padding: 12px 10px;
+    padding: 10px 10px;
   }
 
   .card {
-    padding: 14px 12px;
-    margin-bottom: 12px;
+    padding: 12px 12px;
+    margin-bottom: 10px;
+  }
+
+  .card-title {
+    margin-bottom: 8px;
+  }
+
+  .goal-card {
+    padding: 10px 12px;
   }
 
   .shift-calendar-card {
-    padding: 14px 8px;
+    padding: 10px 8px;
   }
 
-  /* ヘッダー：上段にブランド＋バージョン、下段に均等操作ボタン */
+  .sub-tabs {
+    margin-bottom: 8px;
+  }
+
+  /* ヘッダー：コンパクト2段構成でファーストビューを確保 */
   .header-inner {
-    padding: 10px 12px;
-    gap: 8px;
+    padding: 6px 10px;
+    gap: 4px;
   }
 
   .app-brand {
@@ -3093,25 +3399,32 @@ body[data-theme="dark"] .exp-cal-cell.is-selected {
     flex-direction: row;
     align-items: center;
     justify-content: space-between;
-    gap: 8px;
+    gap: 6px;
   }
 
   .app-title {
     min-width: 0;
+    font-size: 14px;
     gap: 6px;
+  }
+
+  .mode-pill {
+    font-size: 10px;
+    padding: 1px 7px;
   }
 
   .header-actions {
     width: 100%;
     flex-wrap: nowrap;
-    gap: 6px;
+    gap: 4px;
   }
 
   .btn-header {
     flex: 1 1 auto;
     min-width: 0;
-    min-height: 36px;
-    padding: 6px 8px;
+    min-height: 33px;
+    padding: 4px 7px;
+    font-size: 11.5px;
   }
 
   .header-auth-label {
@@ -3127,22 +3440,22 @@ body[data-theme="dark"] .exp-cal-cell.is-selected {
   input[type="password"],
   select {
     font-size: 16px;
-    min-height: 44px;
-    padding: 9px 11px;
+    min-height: 42px;
+    padding: 8px 10px;
   }
 
   .btn {
-    min-height: 42px;
+    min-height: 40px;
   }
 
   .btn-sm {
-    min-height: 36px;
+    min-height: 34px;
   }
 
   .btn-edit-text,
   .btn-danger-text {
-    min-height: 36px;
-    padding: 6px 10px;
+    min-height: 34px;
+    padding: 5px 9px;
   }
 
   /* フォーム行の折り返し＆固定幅解除 */
@@ -3170,7 +3483,32 @@ body[data-theme="dark"] .exp-cal-cell.is-selected {
 
   .form-row-responsive > button[type="submit"] {
     flex: 1 0 100%;
-    min-height: 44px;
+    min-height: 42px;
+  }
+
+  /* ホームのクイック出費フォームは2行コンパクト配置 */
+  #quick-expense-form .form-row-responsive {
+    gap: 6px;
+    margin-bottom: 6px;
+  }
+
+  #quick-expense-form .form-row-responsive > #quick-cat {
+    flex: 0 0 108px;
+    width: 108px;
+  }
+
+  #quick-expense-form .form-row-responsive > #quick-memo {
+    flex: 1 1 140px;
+  }
+
+  #quick-expense-form .form-row-responsive > #quick-amount {
+    flex: 1 1 120px;
+  }
+
+  #quick-expense-form .form-row-responsive > button[type="submit"] {
+    flex: 0 0 auto;
+    min-width: 74px;
+    min-height: 42px;
   }
 
   .card-header-stack {
@@ -3182,16 +3520,35 @@ body[data-theme="dark"] .exp-cal-cell.is-selected {
     flex-wrap: wrap;
   }
 
+  .hero-box {
+    padding: 4px 0;
+  }
+
   .hero-amount {
-    font-size: 36px;
+    font-size: 34px;
+    margin: 2px 0;
+  }
+
+  .today-spend-bar {
+    margin-top: 6px;
+    gap: 6px;
+  }
+
+  .today-spend-item {
+    padding: 7px 9px;
+  }
+
+  .progress-track {
+    margin: 10px 0 4px;
   }
 
   .summary-grid {
     gap: 6px;
+    margin-top: 8px;
   }
 
   .summary-item {
-    padding: 9px 6px;
+    padding: 7px 6px;
   }
 
   .summary-item-val {
@@ -3219,36 +3576,88 @@ body[data-theme="dark"] .exp-cal-cell.is-selected {
     padding: 6px 11px;
   }
 
-  /* シフトカレンダー（モバイル拡張表示） */
-  .cal-toolbar {
+  /* シフトトップ帯＆1行コンパクトツールバー＆横スクロールスタンプ */
+  .shift-top-strip {
+    padding: 7px 10px;
+    gap: 6px;
+    margin-bottom: 6px;
+  }
+
+  .shift-top-strip .shift-page-summary-val {
+    font-size: 16px;
+  }
+
+  .shift-top-actions .btn-sm {
+    min-height: 32px;
+    padding: 4px 8px;
+    font-size: 11.5px;
+  }
+
+  .shift-stamp-section {
+    margin-bottom: 6px;
+  }
+
+  .exp-cal-toolbar {
     gap: 8px;
   }
 
-  .cal-toolbar .cal-month-title {
+  .exp-cal-toolbar .cal-month-title {
     order: -1;
     flex: 1 0 100%;
     text-align: center;
   }
 
-  .cal-toolbar #btn-cal-prev,
-  .cal-toolbar #btn-exp-cal-prev {
+  .exp-cal-toolbar #btn-exp-cal-prev {
     flex: 1 1 0;
-    min-height: 38px;
+    min-height: 36px;
     font-size: 13px;
   }
 
-  .cal-toolbar .cal-nav-right {
+  .exp-cal-toolbar .cal-nav-right {
     flex: 3 1 0;
     min-width: 0;
     gap: 6px;
   }
 
-  .cal-toolbar .cal-nav-right .btn {
+  .exp-cal-toolbar .cal-nav-right .btn {
     flex: 1 1 0;
     min-width: 0;
-    min-height: 38px;
+    min-height: 36px;
     font-size: 13px;
-    padding: 6px 8px;
+    padding: 5px 8px;
+  }
+
+  .cal-toolbar.cal-toolbar-shift {
+    flex-wrap: nowrap;
+    gap: 4px;
+    margin-bottom: 6px;
+  }
+
+  .cal-toolbar-shift .cal-month-title {
+    order: 0;
+    flex: 1 1 auto;
+    text-align: center;
+    font-size: 14px;
+  }
+
+  .cal-toolbar-shift #btn-cal-prev {
+    flex: 0 0 auto;
+    min-width: 32px;
+    min-height: 32px;
+    padding: 4px 8px;
+    font-size: 14px;
+  }
+
+  .cal-toolbar-shift .cal-nav-right {
+    flex: 0 0 auto;
+    gap: 4px;
+  }
+
+  .cal-toolbar-shift .cal-nav-right .btn {
+    flex: 0 0 auto;
+    min-height: 32px;
+    font-size: 11.5px;
+    padding: 4px 8px;
   }
 
   .cal-weekdays,
@@ -3262,8 +3671,9 @@ body[data-theme="dark"] .exp-cal-cell.is-selected {
     border-radius: 7px;
   }
 
-  .day-editor-card .btn-group-equal > .btn {
-    min-height: 44px;
+  .day-editor-card .btn-group-equal > .btn,
+  .day-sheet-dialog .btn-group-equal > .btn {
+    min-height: 42px;
   }
 
   /* v2.0 モバイル調整（600px以下） */
@@ -3273,8 +3683,14 @@ body[data-theme="dark"] .exp-cal-cell.is-selected {
 
   .quick-amount-chip,
   .quick-recent-chip {
-    min-height: 38px;
-    padding: 6px 12px;
+    min-height: 33px;
+    padding: 4px 10px;
+    font-size: 11.5px;
+  }
+
+  .quick-recent-wrap {
+    margin-top: 8px;
+    padding-top: 8px;
   }
 
   .exp-cal-grid {
@@ -3300,7 +3716,7 @@ body[data-theme="dark"] .exp-cal-cell.is-selected {
     width: calc(100% - 20px);
   }
 
-  /* モーダル */
+  /* モーダル＆モバイルボトムシート */
   .modal-overlay {
     padding: 12px;
   }
@@ -3308,6 +3724,22 @@ body[data-theme="dark"] .exp-cal-cell.is-selected {
   .modal-dialog {
     padding: 16px;
     max-height: calc(100dvh - 24px);
+  }
+
+  .modal-overlay.day-sheet-overlay {
+    align-items: flex-end;
+    padding: 0;
+  }
+
+  .modal-dialog.day-sheet-dialog {
+    width: 100%;
+    max-width: 100%;
+    max-height: 82vh;
+    max-height: 82dvh;
+    border-radius: 16px 16px 0 0;
+    border-bottom: none;
+    padding: 14px 14px calc(16px + env(safe-area-inset-bottom));
+    animation: daySheetUp 0.22s ease-out;
   }
 
   .modal-close-btn {
@@ -3328,46 +3760,80 @@ body[data-theme="dark"] .exp-cal-cell.is-selected {
 
 @media (max-width: 420px) {
   .container {
-    padding: 10px 8px;
+    padding: 8px 8px;
+  }
+
+  .card {
+    padding: 11px 10px;
+    margin-bottom: 8px;
+  }
+
+  .goal-card {
+    padding: 9px 10px;
   }
 
   .shift-calendar-card {
-    padding: 12px 6px;
+    padding: 8px 6px;
   }
 
   .header-inner {
-    padding: 8px 10px;
+    padding: 6px 10px;
+    gap: 4px;
   }
 
   .header-actions {
-    gap: 5px;
+    gap: 4px;
   }
 
   .btn-header {
+    min-height: 32px;
     font-size: 11px;
-    padding: 6px 5px;
+    padding: 4px 5px;
   }
 
   .header-auth-label {
-    max-width: 64px;
+    max-width: 60px;
   }
 
-  .cal-toolbar #btn-cal-prev,
-  .cal-toolbar #btn-exp-cal-prev,
-  .cal-toolbar .cal-nav-right .btn {
+  .sub-tab-btn {
+    font-size: 11px;
+    padding: 5px 4px;
+  }
+
+  .exp-cal-toolbar #btn-exp-cal-prev,
+  .exp-cal-toolbar .cal-nav-right .btn {
     font-size: 12.5px;
-    padding: 6px 4px;
+    padding: 5px 4px;
+  }
+
+  .cal-toolbar-shift .cal-month-title {
+    font-size: 13.5px;
+  }
+
+  .cal-toolbar-shift #btn-cal-prev {
+    min-width: 30px;
+    padding: 4px 6px;
+    font-size: 13.5px;
+  }
+
+  .cal-toolbar-shift .cal-nav-right .btn {
+    font-size: 11px;
+    padding: 4px 7px;
+  }
+
+  .hero-amount {
+    font-size: 32px;
   }
 
   .today-spend-item {
     flex-direction: column;
     align-items: flex-start;
     gap: 2px;
-    padding: 8px 9px;
+    padding: 6px 8px;
   }
 
   .summary-item {
-    padding: 8px 4px;
+    padding: 6px 4px;
   }
 
   .summary-item-label {
@@ -3390,7 +3856,12 @@ body[data-theme="dark"] .exp-cal-cell.is-selected {
     margin-left: auto;
   }
 
-  /* 360px〜420px幅では複数入力行を見やすく1列積み上げ */
+  .shift-top-strip .shift-page-summary-val {
+    margin-left: 0;
+    font-size: 15.5px;
+  }
+
+  /* 360px〜420px幅では複数入力行を見やすく1列積み上げ（クイック出費の2行構成は維持） */
   .form-row-responsive > .flex-1,
   .form-row-responsive > .flex-2,
   .form-row-responsive > .w-100,
@@ -3398,6 +3869,26 @@ body[data-theme="dark"] .exp-cal-cell.is-selected {
   .form-row-responsive > .w-120 {
     flex: 1 1 100%;
     width: 100%;
+  }
+
+  #quick-expense-form .form-row-responsive > #quick-cat {
+    flex: 0 0 100px;
+    width: 100px;
+  }
+
+  #quick-expense-form .form-row-responsive > #quick-memo {
+    flex: 1 1 130px;
+    width: auto;
+  }
+
+  #quick-expense-form .form-row-responsive > #quick-amount {
+    flex: 1 1 110px;
+    width: auto;
+  }
+
+  #quick-expense-form .form-row-responsive > button[type="submit"] {
+    flex: 0 0 auto;
+    min-width: 70px;
   }
 
   .list-item {

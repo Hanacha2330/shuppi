@@ -15,11 +15,11 @@ import {
   getCategoriesForMode,
   getFormulaChipsForMode,
   getTodayDateString
-} from './constants.js?v=22';
-import { getActiveProfile } from './storage.js?v=22';
-import { renderStudentShiftSection } from './shiftUi.js?v=22';
-import { renderExpenseCalendar } from './expenseCalendarUi.js?v=22';
-import { byId, setText, escapeHtml, syncInputValue, setStatusMessage } from './domUtils.js?v=22';
+} from './constants.js?v=23';
+import { getActiveProfile } from './storage.js?v=23';
+import { renderStudentShiftSection } from './shiftUi.js?v=23';
+import { renderExpenseCalendar } from './expenseCalendarUi.js?v=23';
+import { byId, setText, escapeHtml, syncInputValue, setStatusMessage } from './domUtils.js?v=23';
 import {
   calcMetrics,
   calcWallMetrics,
@@ -30,7 +30,7 @@ import {
   evaluateCustomFormula,
   formatYen,
   formatFormulaValue
-} from './calculator.js?v=22';
+} from './calculator.js?v=23';
 
 const BUDGET_STATUS_TEXT = {
   danger: '予算オーバーしています（目標貯金や出費を調整してください）',
@@ -277,6 +277,10 @@ function renderDashboard(appData, metrics, forceSyncInputs) {
     syncInputValue(byId('input-wk-savings-goal'), profile.settings.savingsGoal, forceSyncInputs);
     syncInputValue(byId('input-invest-goal'), profile.settings.investGoal, forceSyncInputs);
     syncInputValue(byId('input-credit-pending'), profile.settings.creditPending, forceSyncInputs);
+    setText(
+      'wk-goal-summary',
+      `貯金 ${formatYen(profile.settings.savingsGoal)} ・ 投資 ${formatYen(profile.settings.investGoal)} ・ 残り${metrics.daysLeft}日(${isAutoDays ? '自動' : '手動'})`
+    );
   } else {
     syncInputValue(byId('input-stu-savings-goal'), profile.settings.savingsGoal, forceSyncInputs);
     const stuAutoEl = byId('toggle-stu-auto-days');
@@ -287,6 +291,10 @@ function renderDashboard(appData, metrics, forceSyncInputs) {
       stuDaysEl.classList.toggle('is-auto-disabled', isAutoDays);
       syncInputValue(stuDaysEl, isAutoDays ? metrics.daysLeft : profile.settings.daysLeft, isAutoDays || forceSyncInputs);
     }
+    setText(
+      'stu-goal-summary',
+      `貯金目標 ${formatYen(profile.settings.savingsGoal)} ・ 残り${metrics.daysLeft}日(${isAutoDays ? '自動' : '手動'})`
+    );
   }
 
   renderQuickRecentChips(profile.varExpenses);

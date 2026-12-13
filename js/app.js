@@ -25,7 +25,7 @@ import {
   getCategoriesForMode,
   getFormulaPresetsForMode,
   getRemainingDaysForCycle
-} from './constants.js?v=22';
+} from './constants.js?v=23';
 import {
   generateId,
   getActiveProfile,
@@ -41,8 +41,8 @@ import {
   saveShiftZoomPreference,
   serializeBackupData,
   parseBackupJson
-} from './storage.js?v=22';
-import { calcMetrics } from './calculator.js?v=22';
+} from './storage.js?v=23';
+import { calcMetrics } from './calculator.js?v=23';
 import {
   normalizeTimeUnit,
   normalizeShiftColor,
@@ -57,34 +57,37 @@ import {
   sortCalendarShifts,
   calcPriorYearShiftGross,
   calcStudentShiftSummary
-} from './shiftCalculator.js?v=22';
-import { setupUndoToast, showUndoToast } from './undoToast.js?v=22';
-import { exportVarExpensesCsv, exportStudentShiftsCsv } from './csvExporter.js?v=22';
-import { setupPWA } from './pwa.js?v=22';
-import { setupAuth } from './auth.js?v=22';
+} from './shiftCalculator.js?v=23';
+import { setupUndoToast, showUndoToast } from './undoToast.js?v=23';
+import { exportVarExpensesCsv, exportStudentShiftsCsv } from './csvExporter.js?v=23';
+import { setupPWA } from './pwa.js?v=23';
+import { setupAuth } from './auth.js?v=23';
 import {
   isSettingsOpen,
   isGuideOpen,
   isInstallModalOpen,
   isEditModalOpen,
   isAuthModalOpen,
+  isDaySheetOpen,
   closeOtherModals,
   bindModalBackdropClose,
   renderThemeSelector,
   setSettingsVisible,
   setGuideVisible,
   setInstallModalVisible,
-  setAuthModalVisible
-} from './modals.js?v=22';
-import { openEditModal, closeEditModal, bindEditModalActions } from './editModal.js?v=22';
-import { byId, readNumberInput, initTimeSelectGroup, setStatusMessage } from './domUtils.js?v=22';
+  setAuthModalVisible,
+  setDaySheetVisible
+} from './modals.js?v=23';
+import { openEditModal, closeEditModal, bindEditModalActions } from './editModal.js?v=23';
+import { byId, readNumberInput, initTimeSelectGroup, setStatusMessage } from './domUtils.js?v=23';
+import { setupSubTabs, switchSubTab } from './subTabs.js?v=23';
 import {
   renderApp,
   applyTheme,
   switchTab,
   insertVariableAtCursor,
   showBackupFeedback
-} from './ui.js?v=22';
+} from './ui.js?v=23';
 
 /** アプリ全体で共有する現在のデータ状態 */
 let appData = loadAppData();
@@ -95,7 +98,7 @@ const shiftUiState = {
   activeStamp: 'select',
   isNewShiftFormOpen: false,
   isZoomed: loadShiftZoomPreference(),
-  isBulkPanelOpen: false,
+  isBulkPanelOpen: true,
   bulkWeekdays: new Set()
 };
 
@@ -354,6 +357,8 @@ function bindSettingsAndGuideActions() {
     if (event.key !== 'Escape') return;
     if (isEditModalOpen()) {
       closeEditModal();
+    } else if (isDaySheetOpen()) {
+      setDaySheetVisible(false);
     } else if (isAuthModalOpen()) {
       setAuthModalVisible(false);
     } else if (isInstallModalOpen()) {
@@ -403,6 +408,22 @@ function bindTabEvents() {
       switchTab(btn.dataset.switchTab);
     });
   });
+
+  setupSubTabs();
+
+  const bindGoalBoxToggle = (btnId, bodyId) => {
+    byId(btnId)?.addEventListener('click', () => {
+      const btn = byId(btnId);
+      const body = byId(bodyId);
+      if (!btn || !body) return;
+      const nextOpen = body.hidden;
+      body.hidden = !nextOpen;
+      btn.setAttribute('aria-expanded', String(nextOpen));
+      btn.classList.toggle('is-open', nextOpen);
+    });
+  };
+  bindGoalBoxToggle('btn-toggle-stu-goal-box', 'stu-goal-box-body');
+  bindGoalBoxToggle('btn-toggle-wk-goal-box', 'wk-goal-box-body');
 }
 
 function bindSettingsInputs() {
@@ -624,15 +645,19 @@ function bindShiftCalendarActions(stuProfile) {
     }
 
     renderAllViews();
+    setDaySheetVisible(true);
+  });
 
-    // モバイル等の狭い画面で日付選択時に下のシフト編集エリアへスムーズにスクロール
-    if (window.matchMedia?.('(max-width: 600px)').matches) {
-      const editorEl = byId('selected-day-editor');
-      const rect = editorEl?.getBoundingClientRect();
-      if (editorEl && rect && (rect.top > window.innerHeight * 0.75 || rect.bottom < 0)) {
-        editorEl.scrollIntoView({ behavior: 'smooth', block: 'nearest' });
-      }
-    }
+  byId('btn-open-day-sheet')?.addEventListener('click', () => {
+    ensureValidSelectedDate();
+    renderAllViews();
+    setDaySheetVisible(true);
+  });
+  byId('btn-close-day-sheet')?.addEventListener('click', () => {
+    setDaySheetVisible(false);
+  });
+  bindModalBackdropClose('selected-day-modal', () => {
+    setDaySheetVisible(false);
   });
 }
 
@@ -1031,6 +1056,10 @@ function bindExpenseSections() {
     renderAllViews();
   });
 
+  byId('btn-exp-goto-var')?.addEventListener('click', () => {
+    switchSubTab('expense', 'exp-pane-var');
+  });
+
   // カスタムカテゴリ＆月予算管理
   byId('btn-toggle-cat-manager')?.addEventListener('click', () => {
     expenseUiState.isCatManagerOpen = !expenseUiState.isCatManagerOpen;
@@ -1237,6 +1266,7 @@ function bindFormulaActions() {
     unitEl.value = '';
     exprEl.value = '';
     commit();
+    switchSubTab('formula', 'formula-pane-list');
   });
 
   byId('btn-add-mode-presets')?.addEventListener('click', () => {

@@ -17,10 +17,10 @@ import {
   getCategoriesForMode,
   getRemainingDaysForCycle,
   getTodayDateString
-} from './constants.js?v=22';
-import { getActiveProfile } from './storage.js?v=22';
-import { evaluateMathExpression } from './formulaParser.js?v=22';
-import { calcStudentShiftSummary } from './shiftCalculator.js?v=22';
+} from './constants.js?v=23';
+import { getActiveProfile } from './storage.js?v=23';
+import { evaluateMathExpression } from './formulaParser.js?v=23';
+import { calcStudentShiftSummary } from './shiftCalculator.js?v=23';
 
 /**
  * 総務省のふるさと納税上限額目安表をベースにした簡易早見テーブル。

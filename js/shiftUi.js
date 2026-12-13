@@ -6,16 +6,16 @@
  * 日別シフト編集・保存済みシフト選択・まかない/交通費差し引きを描画します。
  */
 
-import { SHIFT_DEDUCTION_TYPES, SHIFT_ADJUSTMENT_SIGNS, getTodayDateString } from './constants.js?v=22';
-import { formatYen } from './calculator.js?v=22';
-import { byId, setText, escapeHtml } from './domUtils.js?v=22';
+import { SHIFT_DEDUCTION_TYPES, SHIFT_ADJUSTMENT_SIGNS, getTodayDateString } from './constants.js?v=23';
+import { formatYen } from './calculator.js?v=23';
+import { byId, setText, escapeHtml } from './domUtils.js?v=23';
 import {
   formatYearMonthJa,
   formatDateHeadingJa,
   formatDurationMinutes,
   getDefaultSelectedDateForMonth,
   matchesShiftTemplate
-} from './shiftCalculator.js?v=22';
+} from './shiftCalculator.js?v=23';
 
 function formatDeductionAmount(amount) {
   return amount > 0 ? `-${formatYen(amount)}` : '¥0';
@@ -68,18 +68,18 @@ function renderStampBar(shiftSummary, activeStamp) {
 
   if (!hintEl) return;
   if (isEraseMode) {
-    hintEl.textContent = 'カレンダーの日付をタップすると、その日のシフトを消去します。';
+    hintEl.textContent = '消しゴム選択中：日付タップでその日のシフトを消去';
     return;
   }
   if (!isSelectMode && activeStamp.startsWith('tpl:')) {
     const targetId = Number(activeStamp.slice(4));
     const matched = shiftSummary.templateDetails.find((tpl) => tpl.id === targetId);
     if (matched) {
-      hintEl.textContent = `「${matched.label}（${matched.startTime}〜${matched.endTime}）」選択中：日付をタップして連続ON/OFFできます。`;
+      hintEl.textContent = `「${matched.label}（${matched.startTime}〜${matched.endTime}）」タップで連続ON/OFF`;
       return;
     }
   }
-  hintEl.textContent = '日付をタップすると、下の編集エリアで保存済みシフトの選択や新規追加ができます。';
+  hintEl.textContent = '日付タップでその日のシフト編集シートが開きます';
 }
 
 /**
@@ -343,7 +343,7 @@ export function renderStudentShiftSection(metrics, shiftUiState = {}) {
   }
   const zoomBtn = byId('btn-shift-zoom');
   if (zoomBtn) {
-    zoomBtn.textContent = isZoomed ? '標準表示' : '拡大表示';
+    zoomBtn.textContent = isZoomed ? '標準' : '拡大';
     zoomBtn.setAttribute('aria-pressed', String(isZoomed));
     zoomBtn.classList.toggle('is-active', isZoomed);
   }
