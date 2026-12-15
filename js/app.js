@@ -25,7 +25,7 @@ import {
   getCategoriesForMode,
   getFormulaPresetsForMode,
   getRemainingDaysForCycle
-} from './constants.js?v=23';
+} from './constants.js?v=24';
 import {
   generateId,
   getActiveProfile,
@@ -41,8 +41,8 @@ import {
   saveShiftZoomPreference,
   serializeBackupData,
   parseBackupJson
-} from './storage.js?v=23';
-import { calcMetrics } from './calculator.js?v=23';
+} from './storage.js?v=24';
+import { calcMetrics } from './calculator.js?v=24';
 import {
   normalizeTimeUnit,
   normalizeShiftColor,
@@ -57,11 +57,11 @@ import {
   sortCalendarShifts,
   calcPriorYearShiftGross,
   calcStudentShiftSummary
-} from './shiftCalculator.js?v=23';
-import { setupUndoToast, showUndoToast } from './undoToast.js?v=23';
-import { exportVarExpensesCsv, exportStudentShiftsCsv } from './csvExporter.js?v=23';
-import { setupPWA } from './pwa.js?v=23';
-import { setupAuth } from './auth.js?v=23';
+} from './shiftCalculator.js?v=24';
+import { setupUndoToast, showUndoToast } from './undoToast.js?v=24';
+import { exportVarExpensesCsv, exportStudentShiftsCsv } from './csvExporter.js?v=24';
+import { setupPWA } from './pwa.js?v=24';
+import { restoreInitialAccountSession, setupAuth } from './auth.js?v=24';
 import {
   isSettingsOpen,
   isGuideOpen,
@@ -77,17 +77,19 @@ import {
   setInstallModalVisible,
   setAuthModalVisible,
   setDaySheetVisible
-} from './modals.js?v=23';
-import { openEditModal, closeEditModal, bindEditModalActions } from './editModal.js?v=23';
-import { byId, readNumberInput, initTimeSelectGroup, setStatusMessage } from './domUtils.js?v=23';
-import { setupSubTabs, switchSubTab } from './subTabs.js?v=23';
+} from './modals.js?v=24';
+import { openEditModal, closeEditModal, bindEditModalActions } from './editModal.js?v=24';
+import { byId, readNumberInput, initTimeSelectGroup, setStatusMessage } from './domUtils.js?v=24';
+import { setupSubTabs, switchSubTab } from './subTabs.js?v=24';
 import {
   renderApp,
   applyTheme,
   switchTab,
   insertVariableAtCursor,
   showBackupFeedback
-} from './ui.js?v=23';
+} from './ui.js?v=24';
+
+restoreInitialAccountSession();
 
 /** アプリ全体で共有する現在のデータ状態 */
 let appData = loadAppData();
@@ -1380,9 +1382,18 @@ function bindBackupAndResetActions() {
 }
 
 function init() {
-  setupPWA();
+  const pwaState = setupPWA();
   setupUndoToast();
-  setupAuth({ getCurrentMode: () => appData.mode });
+  setupAuth({
+    getCurrentMode: () => appData.mode,
+    onAccountChange: () => {
+      appData = loadAppData();
+      shiftUiState.activeStamp = 'select';
+      expenseUiState.selectedDate = '';
+      ensureValidSelectedDate();
+      renderAllViews({ forceSyncInputs: true });
+    }
+  });
   initTimeSelectGroup('shift-start', '17:00');
   initTimeSelectGroup('shift-end', '21:30');
   initTimeSelectGroup('edit-tpl-start', '17:00');
@@ -1402,8 +1413,8 @@ function init() {
   ensureValidSelectedDate();
   renderAllViews({ forceSyncInputs: true });
 
-  // 現在のモードの説明ページが非表示でなければ初回案内を表示する
-  if (!isGuideDismissed(appData.mode)) {
+  // 現在のモードの説明ページが非表示でなければ初回案内を表示する（?install=1 表示時は除外）
+  if (!pwaState?.openedInstallFromQuery && !isGuideDismissed(appData.mode)) {
     setGuideVisible(true, appData.mode);
   }
 }

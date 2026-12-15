@@ -15,11 +15,11 @@ import {
   getCategoriesForMode,
   getFormulaChipsForMode,
   getTodayDateString
-} from './constants.js?v=23';
-import { getActiveProfile } from './storage.js?v=23';
-import { renderStudentShiftSection } from './shiftUi.js?v=23';
-import { renderExpenseCalendar } from './expenseCalendarUi.js?v=23';
-import { byId, setText, escapeHtml, syncInputValue, setStatusMessage } from './domUtils.js?v=23';
+} from './constants.js?v=24';
+import { getActiveProfile } from './storage.js?v=24';
+import { renderStudentShiftSection } from './shiftUi.js?v=24';
+import { renderExpenseCalendar } from './expenseCalendarUi.js?v=24';
+import { byId, setText, escapeHtml, syncInputValue, setStatusMessage } from './domUtils.js?v=24';
 import {
   calcMetrics,
   calcWallMetrics,
@@ -30,7 +30,7 @@ import {
   evaluateCustomFormula,
   formatYen,
   formatFormulaValue
-} from './calculator.js?v=23';
+} from './calculator.js?v=24';
 
 const BUDGET_STATUS_TEXT = {
   danger: '予算オーバーしています（目標貯金や出費を調整してください）',

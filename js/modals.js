@@ -6,9 +6,9 @@
  * スマホ向けインストール案内モーダルの開閉と背面スクロールロックを一元管理します。
  */
 
-import { APP_VERSION, APP_MODES, APP_THEMES, MODE_GUIDE_CONTENT, normalizeMode } from './constants.js?v=23';
-import { isGuideDismissed, loadThemePreference } from './storage.js?v=23';
-import { byId } from './domUtils.js?v=23';
+import { APP_VERSION, APP_MODES, APP_THEMES, MODE_GUIDE_CONTENT, normalizeMode } from './constants.js?v=24';
+import { isGuideDismissed, loadThemePreference } from './storage.js?v=24';
+import { byId } from './domUtils.js?v=24';
 
 /** 設定モーダルが開いているかを返します */
 export function isSettingsOpen() {
@@ -204,30 +204,34 @@ export function renderGuideContent(mode) {
 }
 
 /**
- * PWAインストール案内モーダル内の iPhone / Android タブとアプリ内ブラウザ注意表示を切り替えます。
+ * PWAインストール案内モーダル内の iPhone / Android / QRコード タブとアプリ内ブラウザ注意表示を切り替えます。
  *
- * @param {'ios'|'android'} platform
+ * @param {'ios'|'android'|'qr'} platform
  * @param {boolean} [isInAppBrowser]
  */
 export function renderInstallModalPlatform(platform, isInAppBrowser = false) {
-  const safePlatform = platform === 'android' ? 'android' : 'ios';
-  const iosTab = byId('install-tab-ios');
-  const androidTab = byId('install-tab-android');
-  const iosPanel = byId('install-panel-ios');
-  const androidPanel = byId('install-panel-android');
+  const safePlatform = (platform === 'android' || platform === 'qr') ? platform : 'ios';
+  const tabs = [
+    ['ios', byId('install-tab-ios'), byId('install-panel-ios')],
+    ['android', byId('install-tab-android'), byId('install-panel-android')],
+    ['qr', byId('install-tab-qr'), byId('install-panel-qr')]
+  ];
   const inAppAlert = byId('install-inapp-alert');
 
-  if (iosTab) {
-    iosTab.classList.toggle('active', safePlatform === 'ios');
-    iosTab.setAttribute('aria-selected', String(safePlatform === 'ios'));
+  tabs.forEach(([key, tabEl, panelEl]) => {
+    const isActive = key === safePlatform;
+    if (tabEl) {
+      tabEl.classList.toggle('active', isActive);
+      tabEl.setAttribute('aria-selected', String(isActive));
+    }
+    if (panelEl) {
+      panelEl.hidden = !isActive;
+    }
+  });
+
+  if (inAppAlert) {
+    inAppAlert.hidden = safePlatform === 'qr' || !isInAppBrowser;
   }
-  if (androidTab) {
-    androidTab.classList.toggle('active', safePlatform === 'android');
-    androidTab.setAttribute('aria-selected', String(safePlatform === 'android'));
-  }
-  if (iosPanel) iosPanel.hidden = safePlatform !== 'ios';
-  if (androidPanel) androidPanel.hidden = safePlatform !== 'android';
-  if (inAppAlert) inAppAlert.hidden = !isInAppBrowser;
 }
 
 /**
@@ -266,17 +270,27 @@ export function setGuideVisible(visible, mode = APP_MODES.STUDENT) {
  * スマホ向け「ホーム画面にインストール」案内モーダルの表示／非表示を切り替えます。
  *
  * @param {boolean} visible
- * @param {'ios'|'android'} [platform]
+ * @param {'ios'|'android'|'qr'} [platform]
  * @param {boolean} [isInAppBrowser]
+ * @param {string} [triggerId]
  */
-export function setInstallModalVisible(visible, platform = 'ios', isInAppBrowser = false) {
+export function setInstallModalVisible(
+  visible,
+  platform = 'ios',
+  isInAppBrowser = false,
+  triggerId = 'btn-install-app'
+) {
   if (visible) {
     renderInstallModalPlatform(platform, isInAppBrowser);
   }
   toggleOverlayModal('install-modal', visible, {
-    triggerId: 'btn-install-app',
+    triggerId,
     focusId: 'btn-done-install'
   });
+  if (!visible) {
+    byId('btn-install-app')?.setAttribute('aria-expanded', 'false');
+    byId('btn-open-qr')?.setAttribute('aria-expanded', 'false');
+  }
 }
 
 /**

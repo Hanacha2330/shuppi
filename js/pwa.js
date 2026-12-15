@@ -7,20 +7,22 @@
  * スマホでサイト閲覧中は常に「インストール」ボタンからホーム画面へ追加できます。
  */
 
+import { PUBLIC_APP_URL } from './constants.js?v=24';
+import { renderQrSvg, downloadQrPng } from './qrCode.js?v=24';
 import {
   closeOtherModals,
   bindModalBackdropClose,
   renderInstallModalPlatform,
   setInstallModalVisible
-} from './modals.js?v=23';
-import { byId, setStatusMessage } from './domUtils.js?v=23';
+} from './modals.js?v=24';
+import { byId, setText, setStatusMessage } from './domUtils.js?v=24';
 
 /**
  * オフライン動作のための Service Worker（sw.js）を登録します。
  */
 function registerServiceWorker() {
   if ('serviceWorker' in navigator && window.isSecureContext) {
-    navigator.serviceWorker.register('./sw.js?v=23', { scope: './', updateViaCache: 'none' }).catch(() => {
+    navigator.serviceWorker.register('./sw.js?v=24', { scope: './', updateViaCache: 'none' }).catch(() => {
       // 未対応環境や登録失敗時でもアプリ本体の利用は止めない
     });
   }
@@ -59,7 +61,56 @@ export function detectInstallEnvironment() {
 }
 
 /**
- * iPhone / Android 向けのインストールボタン・設定内導線とモーダル操作を初期化します。
+ * ローカル開発環境（localhost / 127.0.0.1 / ::1 / file:）かどうかを判定します。
+ *
+ * @returns {boolean}
+ */
+function isLocalDevEnvironment() {
+  if (window.location.protocol === 'file:') return true;
+  const host = (window.location.hostname || '').toLowerCase();
+  return host === '' || host === 'localhost' || host === '127.0.0.1' || host === '::1' || host === '[::1]';
+}
+
+function buildInstallUrl(baseUrl) {
+  const clean = String(baseUrl || '').split(/[?#]/)[0];
+  return `${clean}?install=1`;
+}
+
+function getCurrentAppInstallUrl() {
+  if (window.location.protocol === 'file:' || window.location.origin === 'null') {
+    return buildInstallUrl(window.location.href);
+  }
+  return buildInstallUrl(`${window.location.origin}${window.location.pathname}`);
+}
+
+async function copyUrlToClipboard(text) {
+  if (navigator.clipboard?.writeText) {
+    try {
+      await navigator.clipboard.writeText(text);
+      return true;
+    } catch {
+      // Clipboard API 制限時は下のフォールバックを使用
+    }
+  }
+  try {
+    const textarea = document.createElement('textarea');
+    textarea.value = text;
+    textarea.setAttribute('readonly', '');
+    textarea.setAttribute('aria-hidden', 'true');
+    document.body.appendChild(textarea);
+    textarea.select();
+    const copied = document.execCommand('copy');
+    textarea.remove();
+    return Boolean(copied);
+  } catch {
+    return false;
+  }
+}
+
+/**
+ * iPhone / Android 向けのインストールボタン・QR共有・設定内導線とモーダル操作を初期化します。
+ *
+ * @returns {{ openedInstallFromQuery: boolean }}
  */
 export function setupPWA() {
   registerServiceWorker();
@@ -69,6 +120,37 @@ export function setupPWA() {
   const settingsInstallBtn = byId('btn-settings-install');
 
   let deferredPrompt = null;
+  let useCurrentUrlForQr = false;
+
+  const getActiveQrTargetUrl = () => {
+    if (isLocalDevEnvironment() && !useCurrentUrlForQr) {
+      return buildInstallUrl(PUBLIC_APP_URL);
+    }
+    return getCurrentAppInstallUrl();
+  };
+
+  const renderQrSection = () => {
+    const isLocal = isLocalDevEnvironment();
+    const showingPublic = isLocal && !useCurrentUrlForQr;
+    const targetUrl = getActiveQrTargetUrl();
+
+    const svgEl = byId('qr-code-svg');
+    if (svgEl) {
+      renderQrSvg(svgEl, targetUrl);
+    }
+    setText('qr-target-url', targetUrl);
+
+    const localhostNote = byId('qr-localhost-note');
+    if (localhostNote) {
+      localhostNote.hidden = !showingPublic;
+    }
+
+    const toggleUrlBtn = byId('btn-qr-toggle-url');
+    if (toggleUrlBtn) {
+      toggleUrlBtn.hidden = !isLocal;
+      toggleUrlBtn.textContent = showingPublic ? '現在のURLに切替' : '公開URLに戻す';
+    }
+  };
 
   const syncInstallButtonsVisibility = () => {
     const standalone = isRunningStandalone();
@@ -83,6 +165,13 @@ export function setupPWA() {
     }
   };
 
+  const openInstallModalForPlatform = (platform, triggerId = 'btn-install-app') => {
+    closeOtherModals('install-modal', document.body.dataset.mode);
+    setStatusMessage('qr-feedback-msg', '');
+    renderQrSection();
+    setInstallModalVisible(true, platform, detectInstallEnvironment().isInAppBrowser, triggerId);
+  };
+
   const triggerInstallFlow = async () => {
     if (deferredPrompt) {
       deferredPrompt.prompt();
@@ -95,11 +184,9 @@ export function setupPWA() {
       syncInstallButtonsVisibility();
     }
 
-    closeOtherModals('install-modal', document.body.dataset.mode);
-
     const env = detectInstallEnvironment();
     const defaultPlatform = env.platform === 'android' ? 'android' : 'ios';
-    setInstallModalVisible(true, defaultPlatform, env.isInAppBrowser);
+    openInstallModalForPlatform(defaultPlatform, 'btn-install-app');
   };
 
   // Android Chrome 等がインストール可能イベントを発火したときにダイアログを保持
@@ -118,13 +205,49 @@ export function setupPWA() {
 
   headerInstallBtn?.addEventListener('click', triggerInstallFlow);
   settingsInstallBtn?.addEventListener('click', triggerInstallFlow);
+  byId('btn-open-qr')?.addEventListener('click', () => {
+    openInstallModalForPlatform('qr', 'btn-open-qr');
+  });
+  byId('btn-settings-open-qr')?.addEventListener('click', () => {
+    openInstallModalForPlatform('qr', null);
+  });
 
-  // インストール案内モーダル内の iPhone / Android 手順タブ切り替え
+  // インストール案内モーダル内の iPhone / Android / QRコード タブ切り替え
   byId('install-tab-ios')?.addEventListener('click', () => {
     renderInstallModalPlatform('ios', detectInstallEnvironment().isInAppBrowser);
   });
   byId('install-tab-android')?.addEventListener('click', () => {
     renderInstallModalPlatform('android', detectInstallEnvironment().isInAppBrowser);
+  });
+  byId('install-tab-qr')?.addEventListener('click', () => {
+    setStatusMessage('qr-feedback-msg', '');
+    renderQrSection();
+    renderInstallModalPlatform('qr', detectInstallEnvironment().isInAppBrowser);
+  });
+
+  // QRパネル内のURLコピー・PNG保存・URL切替ボタン
+  byId('btn-copy-app-url')?.addEventListener('click', async () => {
+    const ok = await copyUrlToClipboard(getActiveQrTargetUrl());
+    setStatusMessage(
+      'qr-feedback-msg',
+      ok ? 'インストール用URLをコピーしました。' : 'URLのコピーに失敗しました。',
+      !ok
+    );
+  });
+
+  byId('btn-download-qr')?.addEventListener('click', async () => {
+    try {
+      await downloadQrPng(getActiveQrTargetUrl(), 'campus-wallet-qr.png');
+      setStatusMessage('qr-feedback-msg', 'QRコード画像（PNG）を保存しました。');
+    } catch {
+      setStatusMessage('qr-feedback-msg', 'QR画像の保存に失敗しました。', true);
+    }
+  });
+
+  byId('btn-qr-toggle-url')?.addEventListener('click', () => {
+    useCurrentUrlForQr = !useCurrentUrlForQr;
+    setStatusMessage('qr-feedback-msg', '');
+    renderQrSection();
   });
 
   // インストール案内モーダルを閉じる操作
@@ -164,4 +287,27 @@ export function setupPWA() {
   });
 
   syncInstallButtonsVisibility();
+
+  // ?install=1 付きで開かれた場合はクエリを整理し、非スタンドアロン時はインストール案内を表示
+  let openedInstallFromQuery = false;
+  const params = new URLSearchParams(window.location.search);
+  if (params.get('install') === '1') {
+    params.delete('install');
+    const nextQuery = params.toString();
+    const cleanedUrl = `${window.location.pathname}${nextQuery ? `?${nextQuery}` : ''}${window.location.hash}`;
+    try {
+      window.history.replaceState(null, '', cleanedUrl);
+    } catch {
+      // file:// 等で履歴置換できない場合でも処理は継続
+    }
+
+    if (!isRunningStandalone()) {
+      const env = detectInstallEnvironment();
+      const defaultPlatform = env.platform === 'android' ? 'android' : 'ios';
+      openInstallModalForPlatform(defaultPlatform, 'btn-install-app');
+      openedInstallFromQuery = true;
+    }
+  }
+
+  return { openedInstallFromQuery };
 }

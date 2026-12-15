@@ -6,16 +6,16 @@
  * 日別シフト編集・保存済みシフト選択・まかない/交通費差し引きを描画します。
  */
 
-import { SHIFT_DEDUCTION_TYPES, SHIFT_ADJUSTMENT_SIGNS, getTodayDateString } from './constants.js?v=23';
-import { formatYen } from './calculator.js?v=23';
-import { byId, setText, escapeHtml } from './domUtils.js?v=23';
+import { SHIFT_DEDUCTION_TYPES, SHIFT_ADJUSTMENT_SIGNS, getTodayDateString } from './constants.js?v=24';
+import { formatYen } from './calculator.js?v=24';
+import { byId, setText, escapeHtml } from './domUtils.js?v=24';
 import {
   formatYearMonthJa,
   formatDateHeadingJa,
   formatDurationMinutes,
   getDefaultSelectedDateForMonth,
   matchesShiftTemplate
-} from './shiftCalculator.js?v=23';
+} from './shiftCalculator.js?v=24';
 
 function formatDeductionAmount(amount) {
   return amount > 0 ? `-${formatYen(amount)}` : '¥0';

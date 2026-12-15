@@ -10,6 +10,7 @@
 import {
   APP_MODES,
   STORAGE_KEY,
+  ACCOUNT_STORAGE_PREFIX,
   THEME_STORAGE_KEY,
   SHIFT_ZOOM_STORAGE_KEY,
   APP_THEMES,
@@ -27,7 +28,7 @@ import {
   createDefaultData,
   createStudentDefaultProfile,
   createWorkerDefaultProfile
-} from './constants.js?v=23';
+} from './constants.js?v=24';
 import {
   isValidDateString,
   parseYearMonth,
@@ -37,9 +38,81 @@ import {
   sortCalendarShifts,
   normalizeShiftColor,
   normalizeHourlyWage
-} from './shiftCalculator.js?v=23';
+} from './shiftCalculator.js?v=24';
 
 let lastGeneratedId = 0;
+
+/** 現在アクティブなアカウントID（null のときはゲスト利用＝従来キーを使用） */
+let activeAccountId = null;
+
+function normalizeAccountId(id) {
+  if (id === null || id === undefined) return null;
+  const trimmed = String(id).trim();
+  return trimmed !== '' ? trimmed : null;
+}
+
+function getAccountStorageKey(id) {
+  return `${ACCOUNT_STORAGE_PREFIX}${id}`;
+}
+
+function getActiveStorageKey() {
+  return activeAccountId ? getAccountStorageKey(activeAccountId) : STORAGE_KEY;
+}
+
+/**
+ * 読み書き対象のアカウントIDを切り替えます（null を渡すとゲストモードになります）。
+ *
+ * @param {string|null|undefined} id
+ */
+export function setActiveAccountId(id) {
+  activeAccountId = normalizeAccountId(id);
+}
+
+/**
+ * 現在選択されているアカウントIDを返します（ゲスト時は null）。
+ *
+ * @returns {string|null}
+ */
+export function getActiveAccountId() {
+  return activeAccountId;
+}
+
+/**
+ * 指定アカウントIDの保存データが localStorage に存在するかを返します。
+ *
+ * @param {string|null|undefined} id
+ * @returns {boolean}
+ */
+export function hasAccountData(id) {
+  const cleanId = normalizeAccountId(id);
+  if (!cleanId) return false;
+  return readStorage(getAccountStorageKey(cleanId)) !== null;
+}
+
+/**
+ * ゲスト領域（campus_wallet_simple_v1）に保存されている収支データを
+ * 指定アカウントの保存領域へコピーします（すでにアカウントデータがある場合は上書きしません）。
+ *
+ * @param {string|null|undefined} id
+ * @returns {boolean}
+ */
+export function copyGuestDataToAccount(id) {
+  const cleanId = normalizeAccountId(id);
+  if (!cleanId || hasAccountData(cleanId)) {
+    return false;
+  }
+  const rawGuest = readStorage(STORAGE_KEY);
+  if (!rawGuest) {
+    return false;
+  }
+  try {
+    const normalized = normalizeAppData(JSON.parse(rawGuest));
+    writeStorage(getAccountStorageKey(cleanId), JSON.stringify(normalized));
+    return true;
+  } catch {
+    return false;
+  }
+}
 
 /**
  * 項目を識別するための一意な数値IDを生成します。
@@ -593,13 +666,13 @@ export function normalizeAppData(raw) {
 }
 
 /**
- * localStorage から収支データを読み込みます。
+ * localStorage から収支データを読み込みます（アカウント別キー／ゲスト共通キーを自動選択）。
  *
  * @returns {object}
  */
 export function loadAppData() {
   try {
-    const raw = readStorage(STORAGE_KEY);
+    const raw = readStorage(getActiveStorageKey());
     if (!raw) return createDefaultData();
     return normalizeAppData(JSON.parse(raw));
   } catch {
@@ -614,7 +687,7 @@ export function loadAppData() {
  */
 export function saveAppData(data) {
   try {
-    writeStorage(STORAGE_KEY, JSON.stringify(data));
+    writeStorage(getActiveStorageKey(), JSON.stringify(data));
   } catch {
     // プライベートブラウズや容量制限時でも画面操作を継続させる
   }

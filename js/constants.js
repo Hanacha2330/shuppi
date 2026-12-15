@@ -7,7 +7,10 @@
  */
 
 /** 画面ヘッダーに表示するアプリバージョン表記 */
-export const APP_VERSION = '2.1.0';
+export const APP_VERSION = '2.2.0';
+
+/** QRコードで共有する公開アプリURL（ローカル確認時のフォールバック先） */
+export const PUBLIC_APP_URL = 'https://hanacha2330.github.io/shuppi/';
 
 /** 利用モードを表す定数 */
 export const APP_MODES = {
@@ -27,6 +30,18 @@ export function normalizeMode(mode) {
 
 /** 収支データを localStorage に保存する際のキー名（既存データ互換のため固定） */
 export const STORAGE_KEY = 'campus_wallet_simple_v1';
+
+/** アカウント別収支データを localStorage に保存する際のキー接頭辞 */
+export const ACCOUNT_STORAGE_PREFIX = 'campus_wallet_acct_';
+
+/** ローカルアカウント一覧を localStorage に保存する際のキー名 */
+export const LOCAL_ACCOUNTS_KEY = 'campus_wallet_local_accounts_v1';
+
+/** ローカルアカウントのログイン中セッションを localStorage に保存する際のキー名 */
+export const LOCAL_SESSION_KEY = 'campus_wallet_local_session_v1';
+
+/** 画面から保存した Firebase 接続設定（上書き）の localStorage キー名 */
+export const FIREBASE_OVERRIDE_KEY = 'campus_wallet_firebase_config_v1';
 
 /** 表示テーマ設定を localStorage に保存する際のキー名 */
 export const THEME_STORAGE_KEY = 'campus_wallet_theme_v1';

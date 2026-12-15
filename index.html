@@ -18,9 +18,9 @@
   <!-- iOS Safari は SVG 非対応かつ透過背景だと黒枠が出るため、不透明背景の180px PNGを指定 -->
   <link rel="apple-touch-icon" sizes="180x180" href="./icons/icon-180.png">
 
-  <link rel="stylesheet" href="./css/styles.css?v=23">
+  <link rel="stylesheet" href="./css/styles.css?v=24">
   <!-- type="module" により HTML の解析後に遅延実行され、import/export で分割管理できる -->
-  <script type="module" src="./js/app.js?v=23"></script>
+  <script type="module" src="./js/app.js?v=24"></script>
 </head>
 <body data-mode="student" data-theme="light">
 
@@ -32,7 +32,7 @@
           <span>Campus Wallet</span>
           <span id="header-mode-badge" class="mode-pill">学生モード</span>
         </div>
-        <div id="app-version" class="app-version num">version 2.1.0</div>
+        <div id="app-version" class="app-version num">version 2.2.0</div>
       </div>
       <div class="header-actions">
         <button type="button" id="btn-toggle-guide" class="btn-header btn-header-sub" aria-expanded="false" aria-controls="usage-guide">使い方</button>
@@ -45,6 +45,18 @@
           <img id="header-auth-avatar-img" class="header-auth-avatar" alt="" hidden>
           <span id="header-auth-avatar-initial" class="header-auth-initial" aria-hidden="true" hidden>U</span>
           <span id="header-auth-label" class="header-auth-label">ログイン</span>
+        </button>
+        <button type="button" id="btn-open-qr" class="btn-header header-qr-btn" aria-expanded="false" aria-controls="install-modal" aria-label="QRコードでアプリを追加・共有">
+          <svg class="header-qr-icon" viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+            <rect x="3" y="3" width="7" height="7" rx="1"></rect>
+            <rect x="14" y="3" width="7" height="7" rx="1"></rect>
+            <rect x="3" y="14" width="7" height="7" rx="1"></rect>
+            <path d="M14 14h3v3h-3z"></path>
+            <path d="M20 14v3"></path>
+            <path d="M14 20h7"></path>
+            <path d="M20 20h1"></path>
+          </svg>
+          <span class="header-qr-label">QR</span>
         </button>
         <!-- スマホブラウザ閲覧時は常に表示し、スタンドアロン（アプリ起動中）のみ hidden になる -->
         <button type="button" id="btn-install-app" class="btn-header btn-header-install" aria-expanded="false" aria-controls="install-modal" hidden>
@@ -896,10 +908,15 @@
         <button type="button" id="btn-settings-install" class="btn btn-install-outline w-full">ホーム画面に追加・インストール方法を見る</button>
       </div>
 
+      <div id="settings-qr-section" class="settings-section">
+        <div class="settings-section-label">スマホへ追加・共有（QRコード）</div>
+        <button type="button" id="btn-settings-open-qr" class="btn btn-qr-outline w-full">QRコードを表示してスマホに追加・共有</button>
+      </div>
+
       <div class="settings-section">
         <div class="settings-section-label">
           <span>アプリの更新確認</span>
-          <span id="settings-version-label" class="tag num">現在 version 2.1.0</span>
+          <span id="settings-version-label" class="tag num">現在 version 2.2.0</span>
         </div>
         <button type="button" id="btn-check-update" class="btn w-full">最新版を確認して更新</button>
         <p id="update-status-msg" class="backup-msg" hidden></p>
@@ -963,6 +980,7 @@
       <div class="install-tabs" role="tablist" aria-label="端末の種類">
         <button type="button" id="install-tab-ios" class="install-tab-btn active" role="tab" aria-selected="true" aria-controls="install-panel-ios">iPhone / iPad</button>
         <button type="button" id="install-tab-android" class="install-tab-btn" role="tab" aria-selected="false" aria-controls="install-panel-android">Android</button>
+        <button type="button" id="install-tab-qr" class="install-tab-btn" role="tab" aria-selected="false" aria-controls="install-panel-qr">QRコード</button>
       </div>
 
       <div id="install-panel-ios" class="install-panel" role="tabpanel" aria-labelledby="install-tab-ios">
@@ -995,6 +1013,32 @@
           <li class="guide-step">
             <span class="guide-step-num num">3</span>
             <span><strong>「アプリをインストール」</strong>または<strong>「ホーム画面に追加」</strong>をタップして追加すると、アプリ形式で起動できます。</span>
+          </li>
+        </ol>
+      </div>
+
+      <div id="install-panel-qr" class="install-panel" role="tabpanel" aria-labelledby="install-tab-qr" hidden>
+        <div class="qr-card-box">
+          <svg id="qr-code-svg" class="qr-code-svg" role="img" aria-label="Campus Wallet のアプリ追加用QRコード"></svg>
+        </div>
+        <div class="qr-url-row">
+          <code id="qr-target-url" class="qr-target-url"></code>
+        </div>
+        <p id="qr-localhost-note" class="qr-localhost-note" hidden>ローカル表示中のため、スマホからすぐ開ける公開URL（GitHub Pages）を表示しています。</p>
+        <div class="qr-actions btn-group-equal">
+          <button type="button" id="btn-copy-app-url" class="btn btn-sm flex-1">URLをコピー</button>
+          <button type="button" id="btn-download-qr" class="btn btn-sm flex-1">QR画像を保存</button>
+          <button type="button" id="btn-qr-toggle-url" class="btn btn-sm flex-1" hidden>現在のURLに切替</button>
+        </div>
+        <p id="qr-feedback-msg" class="backup-msg backup-feedback" aria-live="polite" hidden></p>
+        <ol class="guide-steps install-steps">
+          <li class="guide-step">
+            <span class="guide-step-num num">1</span>
+            <span>スマホの標準カメラで上のQRコードを読み取り、開いたページの<strong>「インストール」</strong>またはブラウザの共有・メニューからホーム画面に追加します。</span>
+          </li>
+          <li class="guide-step">
+            <span class="guide-step-num num">2</span>
+            <span>オフライン環境やPCからの共有時は<strong>「QR画像を保存」</strong>でPNG画像として保存・送信できます。</span>
           </li>
         </ol>
       </div>
@@ -1202,9 +1246,13 @@
         <button type="button" id="btn-close-auth" class="modal-close-btn" aria-label="アカウント画面を閉じる">×</button>
       </div>
 
-      <div id="auth-config-notice" class="auth-config-notice" hidden>
-        <strong>Firebase 設定前の状態です</strong>
-        <p>Google・メールログインを有効にするには、Firebase 管理画面の Web アプリ設定を <code>js/firebaseConfig.js</code> に貼り付けてください（ゲスト利用はそのまま使えます）。</p>
+      <div class="auth-mode-row">
+        <span id="auth-mode-badge" class="auth-mode-badge">ローカルアカウント（今すぐ利用可）</span>
+      </div>
+
+      <div id="auth-setup-notice" class="auth-config-notice">
+        <strong>メールアドレス登録・ログインは今すぐ利用できます</strong>
+        <p>アカウントはこの端末内に安全に保存され、すぐにお使いいただけます。Google ログインを有効にする場合は、下の「Googleログインを設定する（Firebase設定）」から設定を貼り付けてください。</p>
       </div>
 
       <p id="auth-feedback-msg" class="auth-feedback" role="status" aria-live="polite" hidden></p>
@@ -1260,10 +1308,27 @@
             <label for="auth-signup-password-confirm">パスワード（確認用）</label>
             <input type="password" id="auth-signup-password-confirm" autocomplete="new-password" minlength="6" placeholder="もう一度入力" required>
           </div>
+          <label class="auth-migrate-label">
+            <input type="checkbox" id="auth-signup-migrate" checked>
+            <span>現在のデータ（ゲスト）をこのアカウントに引き継ぐ</span>
+          </label>
           <button type="submit" id="btn-auth-signup-submit" class="btn btn-primary w-full">アカウントを作成してログイン</button>
         </form>
 
         <button type="button" id="btn-auth-continue-guest" class="btn w-full auth-guest-btn">ログインせずゲストのまま使う</button>
+
+        <div class="auth-firebase-drawer">
+          <button type="button" id="btn-toggle-firebase-setup" class="auth-firebase-toggle" aria-expanded="false" aria-controls="firebase-setup-panel">Googleログインを設定する（Firebase設定）</button>
+          <div id="firebase-setup-panel" class="firebase-setup-panel" hidden>
+            <p class="firebase-setup-hint">Firebase Console の Web アプリ設定（<code>firebaseConfig</code> のオブジェクトまたは JSON）を貼り付けて保存すると Google ログインが有効になります。</p>
+            <textarea id="firebase-config-input" class="firebase-config-textarea" rows="4" placeholder='{"apiKey":"...","authDomain":"...","projectId":"...","appId":"..."}'></textarea>
+            <div class="firebase-setup-actions btn-group-equal">
+              <button type="button" id="btn-save-firebase-config" class="btn btn-sm btn-primary flex-1">設定を保存</button>
+              <button type="button" id="btn-clear-firebase-config" class="btn btn-sm flex-1">設定をクリア</button>
+            </div>
+            <p id="firebase-config-status" class="backup-msg" aria-live="polite" hidden></p>
+          </div>
+        </div>
       </div>
 
       <!-- ログイン済み（マイアカウント）ビュー -->
@@ -1279,6 +1344,14 @@
             <span id="account-provider-badge" class="account-provider-pill">Googleアカウント連携</span>
           </div>
         </div>
+
+        <form id="auth-profile-form" class="auth-profile-form">
+          <label for="auth-profile-name-input">表示名を変更</label>
+          <div class="form-row auth-profile-row">
+            <input type="text" id="auth-profile-name-input" maxlength="32" placeholder="表示名（ニックネーム）">
+            <button type="submit" id="btn-auth-save-name" class="btn btn-sm btn-primary">保存</button>
+          </div>
+        </form>
 
         <div class="account-storage-box">
           <strong>データ保存について</strong>

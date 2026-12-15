@@ -215,14 +215,48 @@ header {
   background: #0369A1;
 }
 
-.btn-install-outline {
+.btn-install-outline,
+.btn-qr-outline,
+#btn-settings-open-qr {
+  gap: 6px;
   border-color: #7DD3FC;
   background: #F0F9FF;
   color: #0369A1;
 }
 
-.btn-install-outline:hover {
+.btn-install-outline:hover,
+.btn-qr-outline:hover,
+#btn-settings-open-qr:hover {
   background: #E0F2FE;
+}
+
+/* ヘッダーのコンパクトQRコードボタン */
+#btn-open-qr,
+.header-qr-btn {
+  gap: 4px;
+  padding: 5px 9px;
+  background: var(--bg-page);
+  border: 1px solid var(--border);
+  color: var(--text-main);
+}
+
+#btn-open-qr:hover,
+.header-qr-btn:hover {
+  border-color: var(--accent);
+  background: var(--accent-light);
+  color: var(--accent);
+}
+
+.header-qr-btn svg {
+  flex-shrink: 0;
+}
+
+.header-qr-label {
+  line-height: 1.2;
+}
+
+#settings-qr-section {
+  margin-bottom: 16px;
 }
 
 /* ============================================================
@@ -2038,10 +2072,9 @@ body.modal-open {
   margin-bottom: 12px;
 }
 
-.install-tabs,
-.auth-tabs {
+.install-tabs {
   display: grid;
-  grid-template-columns: repeat(2, 1fr);
+  grid-template-columns: repeat(3, minmax(0, 1fr));
   gap: 6px;
   background: var(--bg-page);
   border: 1px solid var(--border);
@@ -2051,18 +2084,28 @@ body.modal-open {
 }
 
 .auth-tabs {
+  display: grid;
+  grid-template-columns: repeat(2, 1fr);
+  gap: 6px;
+  background: var(--bg-page);
+  border: 1px solid var(--border);
+  border-radius: 8px;
+  padding: 4px;
   margin-bottom: 12px;
 }
 
 .install-tab-btn,
 .auth-tab-btn {
+  min-width: 0;
   border: none;
   border-radius: 6px;
-  padding: 7px 10px;
+  padding: 7px 8px;
   font-size: 12px;
   font-weight: 700;
   color: var(--text-sub);
   background: transparent;
+  text-align: center;
+  white-space: nowrap;
   cursor: pointer;
 }
 
@@ -2076,6 +2119,108 @@ body.modal-open {
   background: var(--bg-card);
   color: var(--accent);
   box-shadow: 0 1px 2px rgba(15, 23, 42, 0.08);
+}
+
+/* オフラインQRコードカード（カメラ認識のため明暗モード問わず純白背景を強制） */
+#install-panel-qr {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+}
+
+.qr-card-box {
+  width: 100%;
+  max-width: 240px;
+  margin: 0 auto 12px;
+  padding: 16px;
+  background: #ffffff;
+  border: 1px solid #CBD5E1;
+  border-radius: 14px;
+  box-shadow: 0 2px 10px rgba(15, 23, 42, 0.06);
+}
+
+.qr-code-svg {
+  display: block;
+  width: 100%;
+  height: auto;
+  aspect-ratio: 1 / 1;
+}
+
+.qr-url-row {
+  width: 100%;
+  padding: 8px 10px;
+  border: 1px solid var(--border);
+  border-radius: 8px;
+  background: var(--bg-page);
+  margin-bottom: 8px;
+  text-align: center;
+}
+
+.qr-target-url {
+  display: block;
+  font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+  font-size: 11.5px;
+  line-height: 1.45;
+  color: var(--text-main);
+  word-break: break-all;
+}
+
+.qr-localhost-note {
+  width: 100%;
+  font-size: 11.5px;
+  line-height: 1.5;
+  color: #92400E;
+  background: #FFFBEB;
+  border: 1px solid #FDE68A;
+  border-radius: 8px;
+  padding: 7px 10px;
+  margin-bottom: 10px;
+}
+
+.qr-actions {
+  width: 100%;
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  margin-bottom: 8px;
+}
+
+.qr-actions > .btn {
+  flex: 1 1 calc(50% - 4px);
+  min-width: 0;
+  min-height: 44px;
+  padding: 8px 10px;
+  font-size: 12.5px;
+}
+
+#btn-qr-toggle-url {
+  flex: 1 0 100%;
+}
+
+.backup-feedback,
+#qr-feedback-msg {
+  width: 100%;
+  font-size: 12px;
+  font-weight: 600;
+  color: var(--status-safe);
+  text-align: center;
+  margin: 2px 0 8px;
+}
+
+#qr-feedback-msg:empty {
+  display: none;
+}
+
+.backup-feedback.is-error,
+#qr-feedback-msg.is-error {
+  color: var(--status-danger);
+}
+
+.install-steps {
+  width: 100%;
+  gap: 8px;
+  margin-top: 4px;
+  margin-bottom: 10px;
 }
 
 /* ============================================================
@@ -2396,10 +2541,30 @@ body[data-theme="dark"] .template-delete-btn:hover {
   background: rgba(244, 63, 94, 0.16);
 }
 
-body[data-theme="dark"] .btn-install-outline {
+body[data-theme="dark"] .btn-install-outline,
+body[data-theme="dark"] .btn-qr-outline,
+body[data-theme="dark"] #btn-settings-open-qr {
   border-color: #0369A1;
   background: rgba(14, 165, 233, 0.16);
   color: #7DD3FC;
+}
+
+body[data-theme="dark"] .btn-install-outline:hover,
+body[data-theme="dark"] .btn-qr-outline:hover,
+body[data-theme="dark"] #btn-settings-open-qr:hover {
+  background: rgba(14, 165, 233, 0.24);
+}
+
+body[data-theme="dark"] .qr-card-box {
+  background: #ffffff;
+  border-color: #CBD5E1;
+  box-shadow: 0 4px 14px rgba(2, 6, 23, 0.45);
+}
+
+body[data-theme="dark"] .qr-localhost-note {
+  border-color: #78350F;
+  background: rgba(245, 158, 11, 0.15);
+  color: #FCD34D;
 }
 
 body[data-theme="dark"] .install-alert,
@@ -2545,6 +2710,147 @@ body[data-theme="dark"] .auth-config-notice {
 
 .auth-dialog {
   max-width: 420px;
+}
+
+.auth-mode-badge {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 4px 10px;
+  border-radius: 999px;
+  border: 1px solid var(--border);
+  background: var(--accent-light);
+  color: var(--accent);
+  font-size: 11px;
+  font-weight: 700;
+  line-height: 1.3;
+  margin-bottom: 10px;
+}
+
+.auth-mode-badge.is-firebase {
+  border-color: #A7F3D0;
+  background: #ECFDF5;
+  color: #047857;
+}
+
+.auth-migrate-label {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin: 0 0 12px;
+  padding: 8px 10px;
+  border: 1px solid var(--border);
+  border-radius: 8px;
+  background: var(--bg-page);
+  font-size: 12px;
+  font-weight: 600;
+  line-height: 1.4;
+  color: var(--text-main);
+  cursor: pointer;
+}
+
+.auth-migrate-label input[type="checkbox"] {
+  flex-shrink: 0;
+  width: 16px;
+  height: 16px;
+  margin: 0;
+  accent-color: var(--accent);
+}
+
+.auth-firebase-toggle {
+  width: 100%;
+  margin-top: 12px;
+  min-height: 40px;
+  padding: 8px 12px;
+  border: 1px solid var(--border);
+  border-radius: 8px;
+  background: var(--bg-page);
+  color: var(--text-main);
+  font-size: 12px;
+  font-weight: 600;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  cursor: pointer;
+  transition: border-color 0.15s ease, background-color 0.15s ease, color 0.15s ease;
+}
+
+.auth-firebase-toggle:hover,
+.auth-firebase-toggle[aria-expanded="true"] {
+  border-color: var(--accent);
+  background: var(--accent-light);
+  color: var(--accent);
+}
+
+.firebase-setup-panel {
+  margin-top: 8px;
+  padding: 12px;
+  border: 1px solid var(--border);
+  border-radius: 8px;
+  background: var(--bg-page);
+}
+
+.firebase-setup-panel textarea {
+  width: 100%;
+  min-height: 108px;
+  padding: 8px 10px;
+  border: 1px solid var(--border);
+  border-radius: 6px;
+  background: var(--bg-card);
+  color: var(--text-main);
+  font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+  font-size: 12px;
+  line-height: 1.45;
+  resize: vertical;
+}
+
+.firebase-setup-panel textarea:focus {
+  outline: none;
+  border-color: var(--accent);
+}
+
+.firebase-setup-actions,
+.firebase-setup-panel .btn-group-equal {
+  display: flex;
+  gap: 8px;
+  margin-top: 8px;
+}
+
+.firebase-setup-actions > .btn,
+.firebase-setup-panel .btn-group-equal > .btn {
+  flex: 1 1 0;
+  min-width: 0;
+}
+
+#firebase-config-status:empty {
+  display: none;
+}
+
+.auth-profile-form {
+  margin-bottom: 12px;
+  padding: 10px 12px;
+  border: 1px solid var(--border);
+  border-radius: 8px;
+  background: var(--bg-page);
+}
+
+.auth-profile-form .form-row,
+.auth-profile-row {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin-bottom: 0;
+}
+
+.auth-profile-form input[type="text"] {
+  flex: 1 1 auto;
+  min-width: 0;
+}
+
+.auth-profile-form .btn {
+  flex-shrink: 0;
+  min-height: 40px;
 }
 
 .auth-config-notice strong {
@@ -2733,6 +3039,18 @@ body[data-theme="dark"] .auth-google-btn:hover:not(:disabled) {
 
 body[data-theme="dark"] .auth-config-notice code {
   background: rgba(252, 211, 77, 0.16);
+}
+
+body[data-theme="dark"] .auth-mode-badge.is-firebase {
+  border-color: rgba(52, 211, 153, 0.45);
+  background: rgba(16, 185, 129, 0.16);
+  color: #6EE7B7;
+}
+
+body[data-theme="dark"] .firebase-setup-panel textarea {
+  background: #0F172A;
+  border-color: #334155;
+  color: #F1F5F9;
 }
 
 body[data-theme="dark"] .auth-feedback {
@@ -3431,6 +3749,11 @@ body[data-theme="dark"] .exp-cal-cell.is-selected {
     max-width: 84px;
   }
 
+  .header-qr-btn {
+    flex: 0 0 auto;
+    padding: 4px 8px;
+  }
+
   /* 入力欄（iOS Safari 自動ズーム防止の16px＆押しやすい高さ） */
   input[type="text"],
   input[type="number"],
@@ -3753,6 +4076,23 @@ body[data-theme="dark"] .exp-cal-cell.is-selected {
     min-height: 38px;
   }
 
+  .install-tabs {
+    gap: 4px;
+  }
+
+  .install-tab-btn {
+    padding: 6px 4px;
+    font-size: 11.5px;
+  }
+
+  .firebase-setup-panel textarea {
+    font-size: 16px;
+  }
+
+  .auth-profile-form .btn {
+    min-height: 42px;
+  }
+
   .auth-google-btn {
     min-height: 44px;
   }
@@ -3793,6 +4133,25 @@ body[data-theme="dark"] .exp-cal-cell.is-selected {
 
   .header-auth-label {
     max-width: 60px;
+  }
+
+  .header-qr-btn {
+    padding: 4px 7px;
+  }
+
+  .install-tab-btn {
+    font-size: 11px;
+    padding: 6px 3px;
+  }
+
+  .qr-card-box {
+    padding: 14px;
+  }
+
+  .qr-actions > .btn {
+    font-size: 12px;
+    padding: 8px 8px;
+    min-height: 44px;
   }
 
   .sub-tab-btn {

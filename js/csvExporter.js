@@ -6,7 +6,7 @@
  * 生成し、ブラウザからファイルダウンロードできるようにします。
  */
 
-import { calcStudentShiftSummary } from './shiftCalculator.js?v=23';
+import { calcStudentShiftSummary } from './shiftCalculator.js?v=24';
 
 /**
  * RFC 4180 に準拠して CSV の1セル分をクォート・エスケープします。
