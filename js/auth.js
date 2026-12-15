@@ -23,7 +23,7 @@ import {
   findLocalAccountByUid,
   findLocalAccountByEmail,
   updateLocalAccountDisplayName
-} from './localAuthStore.js?v=26';
+} from './localAuthStore.js?v=27';
 import {
   FIREBASE_SDK_VERSION,
   getActiveFirebaseConfig,
@@ -31,19 +31,19 @@ import {
   hasCustomFirebaseConfig,
   saveCustomFirebaseConfig,
   clearCustomFirebaseConfig
-} from './firebaseConfig.js?v=26';
+} from './firebaseConfig.js?v=27';
 import {
   setActiveAccountId,
   getActiveAccountId,
   hasAccountData,
   copyGuestDataToAccount
-} from './storage.js?v=26';
+} from './storage.js?v=27';
 import {
   closeOtherModals,
   bindModalBackdropClose,
   setAuthModalVisible
-} from './modals.js?v=26';
-import { byId, setText, setStatusMessage, syncInputValue } from './domUtils.js?v=26';
+} from './modals.js?v=27';
+import { byId, setText, setStatusMessage, syncInputValue } from './domUtils.js?v=27';
 
 /** 認証状態（ゲスト利用時は null） */
 let currentUser = null;

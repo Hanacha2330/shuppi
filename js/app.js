@@ -22,7 +22,7 @@ import {
   getCategoriesForMode,
   getFormulaPresetsForMode,
   getRemainingDaysForCycle
-} from './constants.js?v=26';
+} from './constants.js?v=27';
 import {
   generateId,
   getActiveProfile,
@@ -33,11 +33,10 @@ import {
   setGuideDismissed,
   loadThemePreference,
   saveThemePreference,
-  loadShiftZoomPreference,
   serializeBackupData,
   parseBackupJson
-} from './storage.js?v=26';
-import { calcMetrics } from './calculator.js?v=26';
+} from './storage.js?v=27';
+import { calcMetrics } from './calculator.js?v=27';
 import {
   normalizeTimeUnit,
   shiftYearMonth,
@@ -45,11 +44,11 @@ import {
   getDefaultSelectedDateForMonth,
   getMonthMoveDirection,
   calcPriorYearShiftGross
-} from './shiftCalculator.js?v=26';
-import { setupUndoToast, showUndoToast } from './undoToast.js?v=26';
-import { exportVarExpensesCsv, exportStudentShiftsCsv } from './csvExporter.js?v=26';
-import { setupPWA } from './pwa.js?v=26';
-import { restoreInitialAccountSession, setupAuth } from './auth.js?v=26';
+} from './shiftCalculator.js?v=27';
+import { setupUndoToast, showUndoToast } from './undoToast.js?v=27';
+import { exportVarExpensesCsv, exportStudentShiftsCsv } from './csvExporter.js?v=27';
+import { setupPWA } from './pwa.js?v=27';
+import { restoreInitialAccountSession, setupAuth } from './auth.js?v=27';
 import {
   isSettingsOpen,
   isGuideOpen,
@@ -57,6 +56,7 @@ import {
   isEditModalOpen,
   isAuthModalOpen,
   isDaySheetOpen,
+  isShiftToolsOpen,
   closeOtherModals,
   bindModalBackdropClose,
   renderThemeSelector,
@@ -64,9 +64,10 @@ import {
   setGuideVisible,
   setInstallModalVisible,
   setAuthModalVisible,
-  setDaySheetVisible
-} from './modals.js?v=26';
-import { openEditModal, closeEditModal, bindEditModalActions } from './editModal.js?v=26';
+  setDaySheetVisible,
+  setShiftToolsVisible
+} from './modals.js?v=27';
+import { openEditModal, closeEditModal, bindEditModalActions } from './editModal.js?v=27';
 import {
   byId,
   readNumberInput,
@@ -74,29 +75,29 @@ import {
   bindHorizontalSwipe,
   triggerCalendarSlideAnimation,
   triggerBlobDownload
-} from './domUtils.js?v=26';
-import { setupShiftActions } from './shiftController.js?v=26';
-import { setupSubTabs, switchSubTab } from './subTabs.js?v=26';
+} from './domUtils.js?v=27';
+import { setupShiftActions } from './shiftController.js?v=27';
+import { setupSubTabs, switchSubTab } from './subTabs.js?v=27';
 import {
   renderApp,
   applyTheme,
   switchTab,
   insertVariableAtCursor,
   showBackupFeedback
-} from './ui.js?v=26';
+} from './ui.js?v=27';
 
 restoreInitialAccountSession();
 
 /** アプリ全体で共有する現在のデータ状態 */
 let appData = loadAppData();
 
-/** カレンダーUIの一時操作状態（選択日・表示形式・スタンプ種別・フォーム開閉・拡大・曜日一括登録） */
+/** カレンダーUIの一時操作状態（選択日・表示形式・スタンプ種別・スタンプバー開閉・フォーム開閉・曜日一括登録） */
 const shiftUiState = {
   selectedDate: getDefaultSelectedDateForMonth(appData.profiles.student.shiftMonth),
   viewMode: 'calendar',
   activeStamp: 'select',
+  isStampBarOpen: false,
   isNewShiftFormOpen: false,
-  isZoomed: loadShiftZoomPreference(),
   isBulkPanelOpen: true,
   bulkWeekdays: new Set()
 };
@@ -369,6 +370,8 @@ function bindSettingsAndGuideActions() {
       closeEditModal();
     } else if (isDaySheetOpen()) {
       setDaySheetVisible(false);
+    } else if (isShiftToolsOpen()) {
+      setShiftToolsVisible(false);
     } else if (isAuthModalOpen()) {
       setAuthModalVisible(false);
     } else if (isInstallModalOpen()) {

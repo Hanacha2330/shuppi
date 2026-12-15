@@ -6,10 +6,10 @@
  * 「ノーマネーデー」として自動カウント・ハイライト表示します。
  */
 
-import { WEEKDAY_LABELS_JA } from './constants.js?v=26';
-import { formatYen } from './calculator.js?v=26';
-import { byId, setText, escapeHtml } from './domUtils.js?v=26';
-import { parseYearMonth, formatYearMonth, isValidDateString } from './shiftCalculator.js?v=26';
+import { WEEKDAY_LABELS_JA } from './constants.js?v=27';
+import { formatYen } from './calculator.js?v=27';
+import { byId, setText, escapeHtml } from './domUtils.js?v=27';
+import { parseYearMonth, formatYearMonth, isValidDateString } from './shiftCalculator.js?v=27';
 
 function resolveSafeTodayString(todayStr) {
   if (isValidDateString(todayStr)) return todayStr;

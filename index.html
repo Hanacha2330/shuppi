@@ -18,9 +18,9 @@
   <!-- iOS Safari は SVG 非対応かつ透過背景だと黒枠が出るため、不透明背景の180px PNGを指定 -->
   <link rel="apple-touch-icon" sizes="180x180" href="./icons/icon-180.png">
 
-  <link rel="stylesheet" href="./css/styles.css?v=26">
+  <link rel="stylesheet" href="./css/styles.css?v=27">
   <!-- type="module" により HTML の解析後に遅延実行され、import/export で分割管理できる -->
-  <script type="module" src="./js/app.js?v=26"></script>
+  <script type="module" src="./js/app.js?v=27"></script>
 </head>
 <body data-mode="student" data-theme="light">
 
@@ -32,7 +32,7 @@
           <span>Campus Wallet</span>
           <span id="header-mode-badge" class="mode-pill">学生モード</span>
         </div>
-        <div id="app-version" class="app-version num">version 2.3.1</div>
+        <div id="app-version" class="app-version num">version 2.4.0</div>
       </div>
       <div class="header-actions">
         <button type="button" id="btn-toggle-guide" class="btn-header btn-header-sub" aria-expanded="false" aria-controls="usage-guide">使い方</button>
@@ -221,114 +221,64 @@
       </div>
     </section>
 
-    <!-- ①-B シフト（学生モード専用ページ）：カレンダー入力・ボトムシート編集・一括登録 -->
+    <!-- ①-B シフト（学生モード専用ページ）：1画面カレンダー・インライン日別予定・一括登録モーダル -->
     <section id="tab-shift" class="tab-section" data-only-mode="student">
-      <div class="sub-tabs" role="tablist" data-subtab-group="shift" aria-label="シフト表示切替">
-        <button type="button" class="sub-tab-btn active" role="tab" aria-selected="true" data-subtab-target="shift-pane-cal">カレンダー</button>
-        <button type="button" class="sub-tab-btn" role="tab" aria-selected="false" data-subtab-target="shift-pane-tools">一括登録・コピー</button>
-      </div>
-
-      <div class="subtab-pane" data-subtab-pane-group="shift" data-subtab-pane="shift-pane-cal">
-        <div class="card shift-calendar-card">
-          <div class="shift-top-strip">
-            <div class="shift-top-main">
-              <div class="shift-top-pay-row">
-                <span id="shift-page-pay-val" class="shift-page-summary-val num">¥0</span>
-                <span id="shift-total-badge" class="tag num">0日 / 0時間</span>
-              </div>
-              <div id="shift-page-pay-label" class="shift-top-label">今月の給料見込み</div>
-              <div id="shift-page-meta" class="shift-top-meta num">0日出勤・実働 0時間 / 15分刻みで計算</div>
-            </div>
-            <div class="shift-top-actions">
-              <button type="button" id="btn-open-day-sheet" class="btn btn-sm btn-primary">選択日</button>
-              <button type="button" class="btn btn-sm" data-switch-tab="tab-income">時給設定</button>
-            </div>
-          </div>
-
-          <div class="cal-toolbar cal-toolbar-shift">
+      <div class="card shift-calendar-card">
+        <div class="shift-compact-header">
+          <div class="shift-nav-bar">
             <button type="button" id="btn-cal-prev" class="btn btn-sm" aria-label="前の月へ">‹</button>
             <div id="cal-month-title" class="cal-month-title num">----年--月</div>
-            <div class="cal-nav-right">
-              <button type="button" id="btn-cal-today" class="btn btn-sm">今月</button>
-              <button type="button" id="btn-cal-next" class="btn btn-sm" aria-label="次の月へ">›</button>
-              <button type="button" id="btn-shift-zoom" class="btn btn-sm btn-shift-zoom" aria-pressed="false" aria-controls="shift-calendar-wrap">拡大</button>
-            </div>
-            <div id="shift-view-toggle" class="shift-view-toggle" role="group" aria-label="シフト表示形式">
-              <button type="button" id="btn-shift-view-cal" class="shift-view-btn active" aria-pressed="true">カレンダー</button>
-              <button type="button" id="btn-shift-view-list" class="shift-view-btn" aria-pressed="false">リスト</button>
-            </div>
+            <button type="button" id="btn-cal-next" class="btn btn-sm" aria-label="次の月へ">›</button>
+            <button type="button" id="btn-cal-today" class="btn btn-sm">今月</button>
+            <button type="button" id="btn-toggle-shift-view" class="btn btn-sm" aria-pressed="false">リスト</button>
+            <button type="button" id="btn-open-shift-tools" class="btn btn-sm" aria-expanded="false" aria-controls="shift-tools-modal">一括・コピー</button>
           </div>
-
-          <!-- 保存済みシフトを選んで日付をポンポン押せるスタンプバー -->
-          <div class="shift-stamp-section">
-            <div id="shift-stamp-bar" class="stamp-bar" role="toolbar" aria-label="シフト入力モード切替"></div>
-            <p id="shift-stamp-hint" class="stamp-hint">左右スワイプで月切替・日付タップで下に詳細表示</p>
-          </div>
-
-          <!-- カレンダー表示＋選択日のインライン予定パネル -->
-          <div id="shift-calendar-view">
-            <!-- 7列の月間カレンダー（標準表示 / 拡大表示切替ラッパー） -->
-            <div id="shift-calendar-wrap" class="cal-wrap">
-              <div class="cal-weekdays" aria-hidden="true">
-                <span class="is-sun">日</span>
-                <span>月</span>
-                <span>火</span>
-                <span>水</span>
-                <span>木</span>
-                <span>金</span>
-                <span class="is-sat">土</span>
-              </div>
-              <div id="shift-calendar-grid" class="cal-grid"></div>
+          <div class="shift-summary-bar">
+            <div class="shift-summary-left">
+              <span id="shift-page-pay-val" class="shift-page-summary-val num">¥0</span>
+              <span id="shift-total-badge" class="tag num">0日 / 0時間</span>
             </div>
-
-            <div id="shift-inline-day-panel" class="shift-inline-day-panel">
-              <div class="shift-inline-day-header">
-                <span id="shift-inline-day-title" class="shift-inline-day-title num">--月--日 のシフト</span>
-                <span id="shift-inline-day-pay" class="tag num">登録なし</span>
-              </div>
-              <div id="shift-inline-day-list" class="shift-inline-day-list"></div>
-              <button type="button" id="btn-inline-add-shift" class="shift-inline-add-btn">+ シフトを追加</button>
-            </div>
-          </div>
-
-          <!-- 月間リスト表示 -->
-          <div id="shift-month-list-view" class="shift-month-list-view" hidden>
-            <div id="shift-month-list" class="shift-month-list"></div>
-            <button type="button" id="btn-list-add-shift" class="shift-inline-add-btn">+ シフトを追加</button>
+            <button type="button" id="btn-toggle-stamp-bar" class="btn btn-sm" aria-expanded="false" aria-controls="shift-stamp-panel">スタンプ</button>
           </div>
         </div>
-      </div>
 
-      <div class="subtab-pane" data-subtab-pane-group="shift" data-subtab-pane="shift-pane-tools" hidden>
-        <div class="card shift-tools-card">
-          <div class="card-title">一括登録・シフト表コピー</div>
-          <div class="shift-action-bar btn-group-equal">
-            <button type="button" id="btn-copy-shift-text" class="btn btn-sm">シフト表をコピー</button>
-            <button type="button" id="btn-toggle-bulk-shift" class="btn btn-sm is-active" aria-expanded="true" aria-controls="shift-bulk-panel">曜日でまとめて登録</button>
-          </div>
-          <p id="shift-copy-status" class="shift-copy-feedback" role="status" aria-live="polite" hidden></p>
+        <!-- 保存済みシフトを選んで日付をポンポン押せるスタンプバー（折りたたみ式） -->
+        <div id="shift-stamp-panel" class="shift-stamp-panel" hidden>
+          <div id="shift-stamp-bar" class="stamp-bar" role="toolbar" aria-label="スタンプ連続入力"></div>
+        </div>
 
-          <div id="shift-bulk-panel" class="shift-bulk-panel">
-            <div class="form-row form-row-responsive">
-              <div class="flex-1">
-                <label for="bulk-shift-template">登録するシフト内容</label>
-                <select id="bulk-shift-template"></select>
-              </div>
+        <!-- カレンダー表示＋選択日のインライン予定パネル -->
+        <div id="shift-calendar-view" class="shift-calendar-view">
+          <!-- 7列の月間カレンダー -->
+          <div id="shift-calendar-wrap" class="cal-wrap">
+            <div class="cal-weekdays" aria-hidden="true">
+              <span class="is-sun">日</span>
+              <span>月</span>
+              <span>火</span>
+              <span>水</span>
+              <span>木</span>
+              <span>金</span>
+              <span class="is-sat">土</span>
             </div>
-            <div class="form-group mb-8">
-              <label>対象曜日（複数選択可）</label>
-              <div id="bulk-weekday-picker" class="weekday-picker" role="group" aria-label="対象曜日選択">
-                <button type="button" class="weekday-btn is-sun" data-weekday="0" aria-pressed="false">日</button>
-                <button type="button" class="weekday-btn" data-weekday="1" aria-pressed="false">月</button>
-                <button type="button" class="weekday-btn" data-weekday="2" aria-pressed="false">火</button>
-                <button type="button" class="weekday-btn" data-weekday="3" aria-pressed="false">水</button>
-                <button type="button" class="weekday-btn" data-weekday="4" aria-pressed="false">木</button>
-                <button type="button" class="weekday-btn" data-weekday="5" aria-pressed="false">金</button>
-                <button type="button" class="weekday-btn is-sat" data-weekday="6" aria-pressed="false">土</button>
-              </div>
-            </div>
-            <button type="button" id="btn-apply-bulk-shift" class="btn btn-primary w-full">表示中の月に一括追加</button>
+            <div id="shift-calendar-grid" class="cal-grid"></div>
           </div>
+
+          <div id="shift-inline-day-panel" class="shift-inline-day-panel">
+            <div class="shift-inline-day-header">
+              <div class="shift-inline-day-meta">
+                <span id="shift-inline-day-title" class="shift-inline-day-title num">--月--日</span>
+                <span id="shift-inline-day-pay" class="tag num">登録なし</span>
+              </div>
+              <button type="button" id="btn-inline-add-shift" class="btn btn-sm btn-primary shift-inline-add-btn">+ 追加</button>
+            </div>
+            <div id="shift-inline-day-list" class="shift-inline-day-list"></div>
+          </div>
+        </div>
+
+        <!-- 月間リスト表示 -->
+        <div id="shift-month-list-view" class="shift-month-list-view" hidden>
+          <div id="shift-month-list" class="shift-month-list"></div>
+          <button type="button" id="btn-list-add-shift" class="shift-list-add-btn">+ シフトを追加</button>
         </div>
       </div>
     </section>
@@ -938,7 +888,7 @@
       <div class="settings-section">
         <div class="settings-section-label">
           <span>アプリの更新確認</span>
-          <span id="settings-version-label" class="tag num">現在 version 2.3.1</span>
+          <span id="settings-version-label" class="tag num">現在 version 2.4.0</span>
         </div>
         <button type="button" id="btn-check-update" class="btn w-full">最新版を確認して更新</button>
         <p id="update-status-msg" class="backup-msg" hidden></p>
@@ -1146,6 +1096,45 @@
           <button type="button" id="btn-save-template-only" class="btn flex-1">内容だけ保存</button>
         </div>
       </form>
+    </div>
+  </div>
+
+  <!-- シフト一括登録・シフト表コピーモーダル -->
+  <div id="shift-tools-modal" class="modal-overlay" role="dialog" aria-modal="true" aria-labelledby="shift-tools-title" hidden>
+    <div class="modal-dialog shift-tools-dialog">
+      <div class="modal-header">
+        <h2 id="shift-tools-title" class="modal-title">一括登録・シフト表コピー</h2>
+        <button type="button" id="btn-close-shift-tools" class="modal-close-btn" aria-label="一括登録・コピーを閉じる">×</button>
+      </div>
+      <div class="shift-action-bar btn-group-equal">
+        <button type="button" id="btn-copy-shift-text" class="btn btn-sm">シフト表をコピー</button>
+        <button type="button" id="btn-toggle-bulk-shift" class="btn btn-sm is-active" aria-expanded="true" aria-controls="shift-bulk-panel">曜日でまとめて登録</button>
+      </div>
+      <p id="shift-copy-status" class="shift-copy-feedback" role="status" aria-live="polite" hidden></p>
+
+      <div id="shift-bulk-panel" class="shift-bulk-panel">
+        <div class="form-row form-row-responsive">
+          <div class="flex-1">
+            <label for="bulk-shift-template">登録するシフト内容</label>
+            <select id="bulk-shift-template"></select>
+          </div>
+        </div>
+        <div class="form-group mb-8">
+          <label>対象曜日（複数選択可）</label>
+          <div id="bulk-weekday-picker" class="weekday-picker" role="group" aria-label="対象曜日選択">
+            <button type="button" class="weekday-btn is-sun" data-weekday="0" aria-pressed="false">日</button>
+            <button type="button" class="weekday-btn" data-weekday="1" aria-pressed="false">月</button>
+            <button type="button" class="weekday-btn" data-weekday="2" aria-pressed="false">火</button>
+            <button type="button" class="weekday-btn" data-weekday="3" aria-pressed="false">水</button>
+            <button type="button" class="weekday-btn" data-weekday="4" aria-pressed="false">木</button>
+            <button type="button" class="weekday-btn" data-weekday="5" aria-pressed="false">金</button>
+            <button type="button" class="weekday-btn is-sat" data-weekday="6" aria-pressed="false">土</button>
+          </div>
+        </div>
+        <button type="button" id="btn-apply-bulk-shift" class="btn btn-primary w-full">表示中の月に一括追加</button>
+      </div>
+
+      <button type="button" id="btn-done-shift-tools" class="btn w-full mt-12">閉じる</button>
     </div>
   </div>
 

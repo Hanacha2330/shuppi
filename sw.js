@@ -6,8 +6,8 @@
  * HTML / CSS / JS / 画像をブラウザのキャッシュに保存します。
  */
 
-/** アセット・キャッシュのバージョン（更新時は v26 → v27 のように上げる） */
-const ASSET_VERSION = 'v26';
+/** アセット・キャッシュのバージョン（更新時は v27 → v28 のように上げる） */
+const ASSET_VERSION = 'v27';
 const CACHE_NAME = `campus-wallet-${ASSET_VERSION}`;
 
 /** 初回インストール時にあらかじめ保存しておくアプリ一式のファイル一覧 */
@@ -20,28 +20,28 @@ const PRECACHE_ASSETS = [
   './icons/icon-192.png',
   './icons/icon-512.png',
   './icons/icon-512-maskable.png',
-  './css/styles.css?v=26',
-  './js/constants.js?v=26',
-  './js/domUtils.js?v=26',
-  './js/qrCode.js?v=26',
-  './js/localAuthStore.js?v=26',
-  './js/firebaseConfig.js?v=26',
-  './js/storage.js?v=26',
-  './js/formulaParser.js?v=26',
-  './js/shiftCalculator.js?v=26',
-  './js/calculator.js?v=26',
-  './js/undoToast.js?v=26',
-  './js/expenseCalendarUi.js?v=26',
-  './js/csvExporter.js?v=26',
-  './js/subTabs.js?v=26',
-  './js/modals.js?v=26',
-  './js/auth.js?v=26',
-  './js/editModal.js?v=26',
-  './js/pwa.js?v=26',
-  './js/shiftUi.js?v=26',
-  './js/shiftController.js?v=26',
-  './js/ui.js?v=26',
-  './js/app.js?v=26'
+  './css/styles.css?v=27',
+  './js/constants.js?v=27',
+  './js/domUtils.js?v=27',
+  './js/qrCode.js?v=27',
+  './js/localAuthStore.js?v=27',
+  './js/firebaseConfig.js?v=27',
+  './js/storage.js?v=27',
+  './js/formulaParser.js?v=27',
+  './js/shiftCalculator.js?v=27',
+  './js/calculator.js?v=27',
+  './js/undoToast.js?v=27',
+  './js/expenseCalendarUi.js?v=27',
+  './js/csvExporter.js?v=27',
+  './js/subTabs.js?v=27',
+  './js/modals.js?v=27',
+  './js/auth.js?v=27',
+  './js/editModal.js?v=27',
+  './js/pwa.js?v=27',
+  './js/shiftUi.js?v=27',
+  './js/shiftController.js?v=27',
+  './js/ui.js?v=27',
+  './js/app.js?v=27'
 ];
 
 /**

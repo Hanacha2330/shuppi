@@ -6,16 +6,16 @@
  * 日別シフト編集・保存済みシフト選択・まかない/交通費差し引きを描画します。
  */
 
-import { SHIFT_DEDUCTION_TYPES, SHIFT_ADJUSTMENT_SIGNS, getTodayDateString } from './constants.js?v=26';
-import { formatYen } from './calculator.js?v=26';
-import { byId, setText, escapeHtml } from './domUtils.js?v=26';
+import { SHIFT_DEDUCTION_TYPES, SHIFT_ADJUSTMENT_SIGNS, getTodayDateString } from './constants.js?v=27';
+import { formatYen } from './calculator.js?v=27';
+import { byId, setText, escapeHtml } from './domUtils.js?v=27';
 import {
   formatYearMonthJa,
   formatDateHeadingJa,
   formatDurationMinutes,
   getDefaultSelectedDateForMonth,
   matchesShiftTemplate
-} from './shiftCalculator.js?v=26';
+} from './shiftCalculator.js?v=27';
 
 function formatDeductionAmount(amount) {
   return amount > 0 ? `-${formatYen(amount)}` : '¥0';
@@ -43,7 +43,6 @@ function formatShiftMetaText(detail, timeUnit) {
  */
 function renderStampBar(shiftSummary, activeStamp) {
   const barEl = byId('shift-stamp-bar');
-  const hintEl = byId('shift-stamp-hint');
   if (!barEl) return;
 
   const isSelectMode = !activeStamp || activeStamp === 'select';
@@ -65,21 +64,6 @@ function renderStampBar(shiftSummary, activeStamp) {
     ${templateButtons}
     <button type="button" class="stamp-chip stamp-chip-erase ${isEraseMode ? 'active' : ''}" data-stamp="erase">消しゴム</button>
   `;
-
-  if (!hintEl) return;
-  if (isEraseMode) {
-    hintEl.textContent = '消しゴム選択中：日付タップでその日のシフトを消去';
-    return;
-  }
-  if (!isSelectMode && activeStamp.startsWith('tpl:')) {
-    const targetId = Number(activeStamp.slice(4));
-    const matched = shiftSummary.templateDetails.find((tpl) => tpl.id === targetId);
-    if (matched) {
-      hintEl.textContent = `「${matched.label}（${matched.startTime}〜${matched.endTime}）」タップで連続ON/OFF`;
-      return;
-    }
-  }
-  hintEl.textContent = '左右スワイプで月切替・日付タップで下に詳細表示';
 }
 
 /**
@@ -204,14 +188,14 @@ function renderInlineSelectedDayPanel(shiftSummary, selectedDate) {
   const dayShifts = shiftSummary.monthShiftDetails.filter((s) => s.date === selectedDate);
   const dayTotalPay = dayShifts.reduce((sum, s) => sum + s.pay, 0);
 
-  setText('shift-inline-day-title', `${formatDateHeadingJa(selectedDate) || selectedDate} のシフト`);
+  setText('shift-inline-day-title', formatDateHeadingJa(selectedDate) || selectedDate);
   setText('shift-inline-day-pay', dayTotalPay > 0 ? `合計 ${formatYen(dayTotalPay)}` : '登録なし');
 
   const listEl = byId('shift-inline-day-list');
   if (!listEl) return;
 
   if (dayShifts.length === 0) {
-    listEl.innerHTML = '<div class="shift-inline-empty">この日のシフトはまだありません（下の「+ シフトを追加」やスタンプから登録できます）</div>';
+    listEl.innerHTML = '<div class="shift-inline-empty">この日のシフトはまだありません（「+ 追加」やスタンプから登録できます）</div>';
     return;
   }
 
@@ -417,8 +401,6 @@ export function renderStudentShiftSection(metrics, shiftUiState = {}) {
 
   setText('cal-month-title', monthJa);
   setText('shift-total-badge', `${shiftSummary.activeShiftDays}日 / ${shiftSummary.totalHours}時間`);
-  setText('shift-page-pay-label', summaryLabel);
-  setText('shift-page-meta', unitNoteText);
   setText('shift-page-pay-val', payText);
   setText('shift-month-summary-label', summaryLabel);
 
@@ -434,31 +416,23 @@ export function renderStudentShiftSection(metrics, shiftUiState = {}) {
   if (calViewEl) calViewEl.hidden = isListView;
   if (listViewEl) listViewEl.hidden = !isListView;
 
-  const stampSectionEl = document.querySelector('#tab-shift .shift-stamp-section');
-  if (stampSectionEl) stampSectionEl.hidden = isListView;
-
-  const calViewBtn = byId('btn-shift-view-cal');
-  const listViewBtn = byId('btn-shift-view-list');
-  if (calViewBtn) {
-    calViewBtn.classList.toggle('active', !isListView);
-    calViewBtn.setAttribute('aria-pressed', String(!isListView));
-  }
-  if (listViewBtn) {
-    listViewBtn.classList.toggle('active', isListView);
-    listViewBtn.setAttribute('aria-pressed', String(isListView));
+  const toggleViewBtn = byId('btn-toggle-shift-view');
+  if (toggleViewBtn) {
+    toggleViewBtn.textContent = isListView ? 'カレンダー' : 'リスト';
+    toggleViewBtn.setAttribute('aria-pressed', String(isListView));
+    toggleViewBtn.classList.toggle('is-active', isListView);
   }
 
-  const isZoomed = Boolean(shiftUiState.isZoomed);
-  const wrapEl = byId('shift-calendar-wrap');
-  if (wrapEl) {
-    wrapEl.classList.toggle('is-zoomed', isZoomed);
+  const isStampOpen = Boolean(shiftUiState.isStampBarOpen) && !isListView;
+  const stampPanelEl = byId('shift-stamp-panel');
+  if (stampPanelEl) {
+    stampPanelEl.hidden = !isStampOpen;
   }
-  const zoomBtn = byId('btn-shift-zoom');
-  if (zoomBtn) {
-    zoomBtn.hidden = isListView;
-    zoomBtn.textContent = isZoomed ? '標準' : '拡大';
-    zoomBtn.setAttribute('aria-pressed', String(isZoomed));
-    zoomBtn.classList.toggle('is-active', isZoomed);
+  const stampToggleBtn = byId('btn-toggle-stamp-bar');
+  if (stampToggleBtn) {
+    stampToggleBtn.hidden = isListView;
+    stampToggleBtn.setAttribute('aria-expanded', String(isStampOpen));
+    stampToggleBtn.classList.toggle('is-active', isStampOpen);
   }
 
   renderSelectedDayEditor(shiftSummary, selectedDate);

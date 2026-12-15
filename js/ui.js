@@ -15,11 +15,11 @@ import {
   getCategoriesForMode,
   getFormulaChipsForMode,
   getTodayDateString
-} from './constants.js?v=26';
-import { getActiveProfile } from './storage.js?v=26';
-import { renderStudentShiftSection } from './shiftUi.js?v=26';
-import { renderExpenseCalendar } from './expenseCalendarUi.js?v=26';
-import { byId, setText, escapeHtml, syncInputValue, setStatusMessage } from './domUtils.js?v=26';
+} from './constants.js?v=27';
+import { getActiveProfile } from './storage.js?v=27';
+import { renderStudentShiftSection } from './shiftUi.js?v=27';
+import { renderExpenseCalendar } from './expenseCalendarUi.js?v=27';
+import { byId, setText, escapeHtml, syncInputValue, setStatusMessage } from './domUtils.js?v=27';
 import {
   calcMetrics,
   calcWallMetrics,
@@ -30,7 +30,7 @@ import {
   evaluateCustomFormula,
   formatYen,
   formatFormulaValue
-} from './calculator.js?v=26';
+} from './calculator.js?v=27';
 
 const BUDGET_STATUS_TEXT = {
   danger: '予算オーバーしています（目標貯金や出費を調整してください）',
@@ -178,6 +178,8 @@ function renderModeState(appData) {
   // 学生専用の「シフト」タブを開いたまま社会人モードへ切り替えた場合はホームへ戻す
   if (isWorker && byId('tab-shift')?.classList.contains('active')) {
     switchTab('tab-dashboard');
+  } else if (isWorker) {
+    document.body.classList.remove('is-shift-tab');
   }
 
   const formulaExprEl = byId('formula-expr');
@@ -766,6 +768,7 @@ export function switchTab(targetId) {
   });
 
   targetSection.classList.add('active');
+  document.body.classList.toggle('is-shift-tab', targetId === 'tab-shift');
 }
 
 /**

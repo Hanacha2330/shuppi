@@ -6,9 +6,9 @@
  * スマホ向けインストール案内モーダルの開閉と背面スクロールロックを一元管理します。
  */
 
-import { APP_VERSION, APP_MODES, APP_THEMES, MODE_GUIDE_CONTENT, normalizeMode } from './constants.js?v=26';
-import { isGuideDismissed, loadThemePreference } from './storage.js?v=26';
-import { byId } from './domUtils.js?v=26';
+import { APP_VERSION, APP_MODES, APP_THEMES, MODE_GUIDE_CONTENT, normalizeMode } from './constants.js?v=27';
+import { isGuideDismissed, loadThemePreference } from './storage.js?v=27';
+import { byId } from './domUtils.js?v=27';
 
 /** 設定モーダルが開いているかを返します */
 export function isSettingsOpen() {
@@ -46,6 +46,12 @@ export function isDaySheetOpen() {
   return Boolean(el && !el.hidden);
 }
 
+/** シフト一括登録・コピーモーダルが開いているかを返します */
+export function isShiftToolsOpen() {
+  const el = byId('shift-tools-modal');
+  return Boolean(el && !el.hidden);
+}
+
 /**
  * いずれかのモーダルが開いているあいだは背面ページのスクロールを止めます。
  * モーダル間の連続切り替えでもロックが途切れないように一元管理します。
@@ -59,6 +65,7 @@ export function syncModalScrollLock() {
       || isEditModalOpen()
       || isAuthModalOpen()
       || isDaySheetOpen()
+      || isShiftToolsOpen()
   );
 }
 
@@ -75,6 +82,7 @@ export function closeOtherModals(exceptModalId = null, mode = APP_MODES.STUDENT)
   if (exceptModalId !== 'edit-modal' && isEditModalOpen()) setEditModalVisible(false);
   if (exceptModalId !== 'auth-modal' && isAuthModalOpen()) setAuthModalVisible(false);
   if (exceptModalId !== 'selected-day-modal' && isDaySheetOpen()) setDaySheetVisible(false);
+  if (exceptModalId !== 'shift-tools-modal' && isShiftToolsOpen()) setShiftToolsVisible(false);
 }
 
 /**
@@ -325,7 +333,18 @@ export function setAuthModalVisible(visible, focusId = null) {
  */
 export function setDaySheetVisible(visible) {
   toggleOverlayModal('selected-day-modal', visible, {
-    triggerId: 'btn-open-day-sheet',
     focusId: 'btn-close-day-sheet'
+  });
+}
+
+/**
+ * シフト一括登録・コピーモーダルの表示・非表示を切り替えます。
+ *
+ * @param {boolean} visible
+ */
+export function setShiftToolsVisible(visible) {
+  toggleOverlayModal('shift-tools-modal', visible, {
+    triggerId: 'btn-open-shift-tools',
+    focusId: 'btn-close-shift-tools'
   });
 }

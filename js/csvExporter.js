@@ -6,8 +6,8 @@
  * 生成し、ブラウザからファイルダウンロードできるようにします。
  */
 
-import { calcStudentShiftSummary } from './shiftCalculator.js?v=26';
-import { triggerBlobDownload } from './domUtils.js?v=26';
+import { calcStudentShiftSummary } from './shiftCalculator.js?v=27';
+import { triggerBlobDownload } from './domUtils.js?v=27';
 
 /**
  * RFC 4180 に準拠して CSV の1セル分をクォート・エスケープします。

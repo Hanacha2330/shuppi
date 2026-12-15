@@ -28,7 +28,7 @@ import {
   createDefaultData,
   createStudentDefaultProfile,
   createWorkerDefaultProfile
-} from './constants.js?v=26';
+} from './constants.js?v=27';
 import {
   isValidDateString,
   parseYearMonth,
@@ -38,7 +38,7 @@ import {
   sortCalendarShifts,
   normalizeShiftColor,
   normalizeHourlyWage
-} from './shiftCalculator.js?v=26';
+} from './shiftCalculator.js?v=27';
 
 let lastGeneratedId = 0;
 

@@ -7,22 +7,22 @@
  * スマホでサイト閲覧中は常に「インストール」ボタンからホーム画面へ追加できます。
  */
 
-import { PUBLIC_APP_URL } from './constants.js?v=26';
-import { renderQrSvg, downloadQrPng } from './qrCode.js?v=26';
+import { PUBLIC_APP_URL } from './constants.js?v=27';
+import { renderQrSvg, downloadQrPng } from './qrCode.js?v=27';
 import {
   closeOtherModals,
   bindModalBackdropClose,
   renderInstallModalPlatform,
   setInstallModalVisible
-} from './modals.js?v=26';
-import { byId, setText, setStatusMessage, copyTextToClipboard } from './domUtils.js?v=26';
+} from './modals.js?v=27';
+import { byId, setText, setStatusMessage, copyTextToClipboard } from './domUtils.js?v=27';
 
 /**
  * オフライン動作のための Service Worker（sw.js）を登録します。
  */
 function registerServiceWorker() {
   if ('serviceWorker' in navigator && window.isSecureContext) {
-    navigator.serviceWorker.register('./sw.js?v=26', { scope: './', updateViaCache: 'none' }).catch(() => {
+    navigator.serviceWorker.register('./sw.js?v=27', { scope: './', updateViaCache: 'none' }).catch(() => {
       // 未対応環境や登録失敗時でもアプリ本体の利用は止めない
     });
   }

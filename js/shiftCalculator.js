@@ -17,7 +17,7 @@ import {
   SHIFT_COLORS,
   WEEKDAY_LABELS_JA,
   getCurrentYearMonth
-} from './constants.js?v=26';
+} from './constants.js?v=27';
 
 const MINUTES_PER_DAY = 24 * 60;
 

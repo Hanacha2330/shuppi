@@ -11,12 +11,11 @@ import {
   SHIFT_ADJUSTMENT_SIGNS,
   WEEKDAY_LABELS_JA,
   getCurrentYearMonth
-} from './constants.js?v=26';
+} from './constants.js?v=27';
 import {
   generateId,
-  upsertShiftTemplate,
-  saveShiftZoomPreference
-} from './storage.js?v=26';
+  upsertShiftTemplate
+} from './storage.js?v=27';
 import {
   normalizeShiftColor,
   normalizeHourlyWage,
@@ -30,9 +29,14 @@ import {
   matchesShiftTemplate,
   sortCalendarShifts,
   calcStudentShiftSummary
-} from './shiftCalculator.js?v=26';
-import { bindModalBackdropClose, setDaySheetVisible } from './modals.js?v=26';
-import { openEditModal } from './editModal.js?v=26';
+} from './shiftCalculator.js?v=27';
+import {
+  closeOtherModals,
+  bindModalBackdropClose,
+  setDaySheetVisible,
+  setShiftToolsVisible
+} from './modals.js?v=27';
+import { openEditModal } from './editModal.js?v=27';
 import {
   byId,
   readNumberInput,
@@ -40,7 +44,7 @@ import {
   bindHorizontalSwipe,
   triggerCalendarSlideAnimation,
   copyTextToClipboard
-} from './domUtils.js?v=26';
+} from './domUtils.js?v=27';
 
 function appendCalendarShift(stu, draft, dateStr, templateId = null) {
   stu.calendarShifts.push({
@@ -196,22 +200,27 @@ export function setupShiftActions(ctx) {
     onSwipeRight: () => moveMonth(shiftYearMonth(stuProfile().shiftMonth, -1), 'prev')
   });
 
-  byId('btn-shift-view-cal')?.addEventListener('click', () => {
-    if (shiftUiState.viewMode === 'calendar') return;
-    shiftUiState.viewMode = 'calendar';
-    renderAllViews();
-  });
-  byId('btn-shift-view-list')?.addEventListener('click', () => {
-    if (shiftUiState.viewMode === 'list') return;
-    shiftUiState.viewMode = 'list';
+  byId('btn-toggle-shift-view')?.addEventListener('click', () => {
+    shiftUiState.viewMode = shiftUiState.viewMode === 'list' ? 'calendar' : 'list';
     renderAllViews();
   });
 
-  byId('btn-shift-zoom')?.addEventListener('click', () => {
-    shiftUiState.isZoomed = !shiftUiState.isZoomed;
-    saveShiftZoomPreference(shiftUiState.isZoomed);
+  byId('btn-toggle-stamp-bar')?.addEventListener('click', () => {
+    shiftUiState.isStampBarOpen = !shiftUiState.isStampBarOpen;
+    if (!shiftUiState.isStampBarOpen) {
+      shiftUiState.activeStamp = 'select';
+    }
     renderAllViews();
   });
+
+  const closeShiftTools = () => setShiftToolsVisible(false);
+  byId('btn-open-shift-tools')?.addEventListener('click', () => {
+    closeOtherModals('shift-tools-modal', getAppData().mode);
+    setShiftToolsVisible(true);
+  });
+  byId('btn-close-shift-tools')?.addEventListener('click', closeShiftTools);
+  byId('btn-done-shift-tools')?.addEventListener('click', closeShiftTools);
+  bindModalBackdropClose('shift-tools-modal', closeShiftTools);
 
   byId('shift-stamp-bar')?.addEventListener('click', (event) => {
     const chip = event.target.closest('[data-stamp]');
@@ -272,7 +281,6 @@ export function setupShiftActions(ctx) {
     renderAllViews();
     setDaySheetVisible(true);
   };
-  byId('btn-open-day-sheet')?.addEventListener('click', openDaySheetForSelectedDate);
   byId('btn-inline-add-shift')?.addEventListener('click', openDaySheetForSelectedDate);
   byId('btn-list-add-shift')?.addEventListener('click', openDaySheetForSelectedDate);
   byId('btn-close-day-sheet')?.addEventListener('click', () => {
