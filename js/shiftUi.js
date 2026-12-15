@@ -6,16 +6,16 @@
  * 日別シフト編集・保存済みシフト選択・まかない/交通費差し引きを描画します。
  */
 
-import { SHIFT_DEDUCTION_TYPES, SHIFT_ADJUSTMENT_SIGNS, getTodayDateString } from './constants.js?v=24';
-import { formatYen } from './calculator.js?v=24';
-import { byId, setText, escapeHtml } from './domUtils.js?v=24';
+import { SHIFT_DEDUCTION_TYPES, SHIFT_ADJUSTMENT_SIGNS, getTodayDateString } from './constants.js?v=26';
+import { formatYen } from './calculator.js?v=26';
+import { byId, setText, escapeHtml } from './domUtils.js?v=26';
 import {
   formatYearMonthJa,
   formatDateHeadingJa,
   formatDurationMinutes,
   getDefaultSelectedDateForMonth,
   matchesShiftTemplate
-} from './shiftCalculator.js?v=24';
+} from './shiftCalculator.js?v=26';
 
 function formatDeductionAmount(amount) {
   return amount > 0 ? `-${formatYen(amount)}` : '¥0';
@@ -79,7 +79,7 @@ function renderStampBar(shiftSummary, activeStamp) {
       return;
     }
   }
-  hintEl.textContent = '日付タップでその日のシフト編集シートが開きます';
+  hintEl.textContent = '左右スワイプで月切替・日付タップで下に詳細表示';
 }
 
 /**
@@ -94,6 +94,17 @@ function renderCalendarGrid(shiftSummary, selectedDate) {
   gridEl.innerHTML = shiftSummary.calendarCells.map((cell) => {
     if (cell.isEmpty) {
       return '<div class="cal-cell cal-cell-empty" aria-hidden="true"></div>';
+    }
+
+    if (cell.isOtherMonth) {
+      const adjClasses = ['cal-cell', 'is-other-month'];
+      if (cell.weekday === 0) adjClasses.push('is-sun');
+      if (cell.weekday === 6) adjClasses.push('is-sat');
+      return `
+        <button type="button" class="${adjClasses.join(' ')}" data-date="${cell.date}" data-other-month="1" aria-label="${cell.date}">
+          <span class="cal-day-num num">${cell.day}</span>
+        </button>
+      `;
     }
 
     const classes = ['cal-cell'];
@@ -167,6 +178,85 @@ function renderSavedTemplatesList(shiftSummary, dayShifts) {
       </div>
     `;
   }).join('');
+}
+
+function renderInlineShiftItemHtml(s, timeUnit) {
+  return `
+    <div class="shift-inline-item">
+      <span class="shift-inline-accent shift-color-${s.color}" aria-hidden="true"></span>
+      <div class="shift-inline-info">
+        <div class="shift-inline-title">${escapeHtml(s.label)}</div>
+        <div class="shift-inline-meta num">${escapeHtml(formatShiftMetaText(s, timeUnit))}</div>
+      </div>
+      <div class="shift-inline-actions">
+        <span class="shift-inline-pay num">${formatYen(s.pay)}</span>
+        <button type="button" class="btn-edit-text" data-action="edit-cal-shift" data-id="${s.id}">編集</button>
+        <button type="button" class="btn-danger-text" data-action="delete-cal-shift" data-id="${s.id}">削除</button>
+      </div>
+    </div>
+  `;
+}
+
+/**
+ * カレンダー直下の選択日インライン予定パネルを描画します。
+ */
+function renderInlineSelectedDayPanel(shiftSummary, selectedDate) {
+  const dayShifts = shiftSummary.monthShiftDetails.filter((s) => s.date === selectedDate);
+  const dayTotalPay = dayShifts.reduce((sum, s) => sum + s.pay, 0);
+
+  setText('shift-inline-day-title', `${formatDateHeadingJa(selectedDate) || selectedDate} のシフト`);
+  setText('shift-inline-day-pay', dayTotalPay > 0 ? `合計 ${formatYen(dayTotalPay)}` : '登録なし');
+
+  const listEl = byId('shift-inline-day-list');
+  if (!listEl) return;
+
+  if (dayShifts.length === 0) {
+    listEl.innerHTML = '<div class="shift-inline-empty">この日のシフトはまだありません（下の「+ シフトを追加」やスタンプから登録できます）</div>';
+    return;
+  }
+
+  listEl.innerHTML = dayShifts.map((s) => renderInlineShiftItemHtml(s, shiftSummary.timeUnit)).join('');
+}
+
+/**
+ * 月間リストビュー（日付ごとに時系列グループ化したシフト一覧）を描画します。
+ */
+function renderShiftMonthList(shiftSummary) {
+  const listEl = byId('shift-month-list');
+  if (!listEl) return;
+
+  const sortedShifts = [...shiftSummary.monthShiftDetails]
+    .sort((a, b) => a.date.localeCompare(b.date) || (a.id - b.id));
+
+  if (sortedShifts.length === 0) {
+    listEl.innerHTML = '<div class="shift-inline-empty">この月のシフトはまだ登録されていません。下の「+ シフトを追加」から追加できます。</div>';
+    return;
+  }
+
+  const grouped = new Map();
+  sortedShifts.forEach((shift) => {
+    if (!grouped.has(shift.date)) {
+      grouped.set(shift.date, []);
+    }
+    grouped.get(shift.date).push(shift);
+  });
+
+  const groupsHtml = [];
+  grouped.forEach((items, dateStr) => {
+    const dayTotalPay = items.reduce((sum, s) => sum + s.pay, 0);
+    const itemsHtml = items.map((s) => renderInlineShiftItemHtml(s, shiftSummary.timeUnit)).join('');
+    groupsHtml.push(`
+      <div class="shift-month-group">
+        <div class="shift-month-date-head">
+          <span class="shift-month-date-label">${escapeHtml(formatDateHeadingJa(dateStr) || dateStr)}</span>
+          <span class="shift-month-date-pay num">${formatYen(dayTotalPay)}</span>
+        </div>
+        ${itemsHtml}
+      </div>
+    `);
+  });
+
+  listEl.innerHTML = groupsHtml.join('');
 }
 
 /**
@@ -334,7 +424,29 @@ export function renderStudentShiftSection(metrics, shiftUiState = {}) {
 
   renderStampBar(shiftSummary, shiftUiState.activeStamp || 'select');
   renderCalendarGrid(shiftSummary, selectedDate);
+  renderInlineSelectedDayPanel(shiftSummary, selectedDate);
+  renderShiftMonthList(shiftSummary);
   renderBulkShiftControls(shiftSummary, shiftUiState);
+
+  const isListView = shiftUiState.viewMode === 'list';
+  const calViewEl = byId('shift-calendar-view');
+  const listViewEl = byId('shift-month-list-view');
+  if (calViewEl) calViewEl.hidden = isListView;
+  if (listViewEl) listViewEl.hidden = !isListView;
+
+  const stampSectionEl = document.querySelector('#tab-shift .shift-stamp-section');
+  if (stampSectionEl) stampSectionEl.hidden = isListView;
+
+  const calViewBtn = byId('btn-shift-view-cal');
+  const listViewBtn = byId('btn-shift-view-list');
+  if (calViewBtn) {
+    calViewBtn.classList.toggle('active', !isListView);
+    calViewBtn.setAttribute('aria-pressed', String(!isListView));
+  }
+  if (listViewBtn) {
+    listViewBtn.classList.toggle('active', isListView);
+    listViewBtn.setAttribute('aria-pressed', String(isListView));
+  }
 
   const isZoomed = Boolean(shiftUiState.isZoomed);
   const wrapEl = byId('shift-calendar-wrap');
@@ -343,6 +455,7 @@ export function renderStudentShiftSection(metrics, shiftUiState = {}) {
   }
   const zoomBtn = byId('btn-shift-zoom');
   if (zoomBtn) {
+    zoomBtn.hidden = isListView;
     zoomBtn.textContent = isZoomed ? '標準' : '拡大';
     zoomBtn.setAttribute('aria-pressed', String(isZoomed));
     zoomBtn.classList.toggle('is-active', isZoomed);

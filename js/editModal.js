@@ -6,8 +6,8 @@
  * 項目の種別（fixed / var / template / cal-shift）に応じた入力欄を切り替えて保存します。
  */
 
-import { getTodayDateString } from './constants.js?v=24';
-import { getActiveProfile } from './storage.js?v=24';
+import { getTodayDateString } from './constants.js?v=26';
+import { getActiveProfile } from './storage.js?v=26';
 import {
   normalizeShiftColor,
   normalizeHourlyWage,
@@ -15,9 +15,9 @@ import {
   isValidDateString,
   matchesShiftTemplate,
   sortCalendarShifts
-} from './shiftCalculator.js?v=24';
-import { setEditModalVisible, bindModalBackdropClose } from './modals.js?v=24';
-import { byId, readNumberInput, setTimeSelectValue } from './domUtils.js?v=24';
+} from './shiftCalculator.js?v=26';
+import { setEditModalVisible, bindModalBackdropClose } from './modals.js?v=26';
+import { byId, readNumberInput, setTimeSelectValue } from './domUtils.js?v=26';
 
 /** 現在編集モーダルで開いている対象種別とID */
 const editState = {

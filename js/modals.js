@@ -6,9 +6,9 @@
  * スマホ向けインストール案内モーダルの開閉と背面スクロールロックを一元管理します。
  */
 
-import { APP_VERSION, APP_MODES, APP_THEMES, MODE_GUIDE_CONTENT, normalizeMode } from './constants.js?v=24';
-import { isGuideDismissed, loadThemePreference } from './storage.js?v=24';
-import { byId } from './domUtils.js?v=24';
+import { APP_VERSION, APP_MODES, APP_THEMES, MODE_GUIDE_CONTENT, normalizeMode } from './constants.js?v=26';
+import { isGuideDismissed, loadThemePreference } from './storage.js?v=26';
+import { byId } from './domUtils.js?v=26';
 
 /** 設定モーダルが開いているかを返します */
 export function isSettingsOpen() {

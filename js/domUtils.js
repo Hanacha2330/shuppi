@@ -155,3 +155,199 @@ export function initTimeSelectGroup(baseId, defaultTime = '09:00') {
   hourEl.addEventListener('change', syncHidden);
   minEl.addEventListener('change', syncHidden);
 }
+
+const slideAnimationCleanups = new WeakMap();
+
+/**
+ * カレンダーグリッドの月切替スライドアニメーション（左右方向）を再生します。
+ *
+ * @param {HTMLElement|null} element
+ * @param {'prev'|'next'|null|undefined} direction
+ */
+export function triggerCalendarSlideAnimation(element, direction) {
+  if (!element || (direction !== 'prev' && direction !== 'next')) return;
+
+  slideAnimationCleanups.get(element)?.();
+  element.classList.remove('is-sliding-next', 'is-sliding-prev');
+  void element.offsetWidth;
+
+  const animClass = direction === 'prev' ? 'is-sliding-prev' : 'is-sliding-next';
+  let timerId = null;
+
+  const cleanup = () => {
+    element.classList.remove('is-sliding-next', 'is-sliding-prev');
+    element.removeEventListener('animationend', cleanup);
+    if (timerId !== null) {
+      clearTimeout(timerId);
+      timerId = null;
+    }
+    if (slideAnimationCleanups.get(element) === cleanup) {
+      slideAnimationCleanups.delete(element);
+    }
+  };
+
+  slideAnimationCleanups.set(element, cleanup);
+  element.addEventListener('animationend', cleanup);
+  timerId = window.setTimeout(cleanup, 260);
+  element.classList.add(animClass);
+}
+
+/**
+ * カレンダー要素へ左右スワイプ（タッチ＋PCのマウス/ペンドラッグ）による月切替を登録します。
+ * スワイプ成立直後の誤タップを防ぐため、キャプチャフェーズでクリックを短時間抑止します。
+ *
+ * @param {HTMLElement|null} element
+ * @param {{
+ *   onSwipeLeft?: () => void,
+ *   onSwipeRight?: () => void,
+ *   threshold?: number,
+ *   verticalTolerance?: number
+ * }} [options]
+ */
+export function bindHorizontalSwipe(
+  element,
+  { onSwipeLeft, onSwipeRight, threshold = 48, verticalTolerance = 1.3 } = {}
+) {
+  if (!element) return;
+
+  let touchState = null;
+  let pointerState = null;
+  let suppressClickUntil = 0;
+
+  const isInteractiveField = (target) => Boolean(target?.closest?.('input, select, textarea'));
+
+  const handleSwipeDelta = (dx, dy, minDistance) => {
+    if (Math.abs(dx) < minDistance || Math.abs(dx) <= Math.abs(dy) * verticalTolerance) {
+      return;
+    }
+    suppressClickUntil = Date.now() + 350;
+    if (dx < 0) {
+      onSwipeLeft?.();
+    } else if (dx > 0) {
+      onSwipeRight?.();
+    }
+  };
+
+  element.addEventListener('touchstart', (event) => {
+    if (event.touches.length !== 1 || isInteractiveField(event.target)) {
+      touchState = null;
+      return;
+    }
+    const touch = event.touches[0];
+    touchState = {
+      startX: touch.clientX,
+      startY: touch.clientY,
+      lastX: touch.clientX,
+      lastY: touch.clientY
+    };
+  }, { passive: true });
+
+  element.addEventListener('touchmove', (event) => {
+    if (!touchState || event.touches.length !== 1) {
+      touchState = null;
+      return;
+    }
+    const touch = event.touches[0];
+    touchState.lastX = touch.clientX;
+    touchState.lastY = touch.clientY;
+  }, { passive: true });
+
+  element.addEventListener('touchend', (event) => {
+    if (!touchState) return;
+    const touch = event.changedTouches?.[0];
+    const endX = touch ? touch.clientX : touchState.lastX;
+    const endY = touch ? touch.clientY : touchState.lastY;
+    const dx = endX - touchState.startX;
+    const dy = endY - touchState.startY;
+    touchState = null;
+    handleSwipeDelta(dx, dy, threshold);
+  }, { passive: true });
+
+  element.addEventListener('touchcancel', () => {
+    touchState = null;
+  }, { passive: true });
+
+  element.addEventListener('pointerdown', (event) => {
+    if (event.pointerType === 'touch' || event.button !== 0 || isInteractiveField(event.target)) {
+      pointerState = null;
+      return;
+    }
+    pointerState = {
+      pointerId: event.pointerId,
+      startX: event.clientX,
+      startY: event.clientY
+    };
+  });
+
+  element.addEventListener('pointerup', (event) => {
+    if (!pointerState || event.pointerType === 'touch' || event.pointerId !== pointerState.pointerId) {
+      return;
+    }
+    const dx = event.clientX - pointerState.startX;
+    const dy = event.clientY - pointerState.startY;
+    pointerState = null;
+    handleSwipeDelta(dx, dy, Math.max(64, threshold));
+  });
+
+  element.addEventListener('pointercancel', () => {
+    pointerState = null;
+  });
+
+  element.addEventListener('click', (event) => {
+    if (Date.now() < suppressClickUntil) {
+      event.preventDefault();
+      event.stopPropagation();
+      event.stopImmediatePropagation();
+    }
+  }, true);
+}
+
+/**
+ * テキストをクリップボードへコピーします（Clipboard API 制限時は textarea 選択でフォールバック）。
+ *
+ * @param {string} text
+ * @returns {Promise<boolean>}
+ */
+export async function copyTextToClipboard(text) {
+  const value = String(text ?? '');
+  if (navigator.clipboard?.writeText) {
+    try {
+      await navigator.clipboard.writeText(value);
+      return true;
+    } catch {
+      // Clipboard API 制限時は下のフォールバックを使用
+    }
+  }
+
+  try {
+    const textarea = document.createElement('textarea');
+    textarea.value = value;
+    textarea.setAttribute('readonly', '');
+    textarea.setAttribute('aria-hidden', 'true');
+    document.body.appendChild(textarea);
+    textarea.select();
+    const copied = document.execCommand('copy');
+    textarea.remove();
+    return Boolean(copied);
+  } catch {
+    return false;
+  }
+}
+
+/**
+ * Blob データを指定ファイル名でブラウザからダウンロードさせます。
+ *
+ * @param {Blob} blob
+ * @param {string} filename
+ */
+export function triggerBlobDownload(blob, filename) {
+  const url = URL.createObjectURL(blob);
+  const link = document.createElement('a');
+  link.href = url;
+  link.download = filename;
+  link.hidden = true;
+  document.body.appendChild(link);
+  link.click();
+  document.body.removeChild(link);
+  window.setTimeout(() => URL.revokeObjectURL(url), 1000);
+}

@@ -15,7 +15,7 @@
  * ゲストモードはそのまま即座に利用できます。
  */
 
-import { FIREBASE_OVERRIDE_KEY } from './constants.js?v=24';
+import { FIREBASE_OVERRIDE_KEY } from './constants.js?v=26';
 
 /** CDN から読み込む Firebase JavaScript SDK のバージョン */
 export const FIREBASE_SDK_VERSION = '13.4.0';

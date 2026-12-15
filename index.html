@@ -18,9 +18,9 @@
   <!-- iOS Safari は SVG 非対応かつ透過背景だと黒枠が出るため、不透明背景の180px PNGを指定 -->
   <link rel="apple-touch-icon" sizes="180x180" href="./icons/icon-180.png">
 
-  <link rel="stylesheet" href="./css/styles.css?v=24">
+  <link rel="stylesheet" href="./css/styles.css?v=26">
   <!-- type="module" により HTML の解析後に遅延実行され、import/export で分割管理できる -->
-  <script type="module" src="./js/app.js?v=24"></script>
+  <script type="module" src="./js/app.js?v=26"></script>
 </head>
 <body data-mode="student" data-theme="light">
 
@@ -32,7 +32,7 @@
           <span>Campus Wallet</span>
           <span id="header-mode-badge" class="mode-pill">学生モード</span>
         </div>
-        <div id="app-version" class="app-version num">version 2.2.0</div>
+        <div id="app-version" class="app-version num">version 2.3.1</div>
       </div>
       <div class="header-actions">
         <button type="button" id="btn-toggle-guide" class="btn-header btn-header-sub" aria-expanded="false" aria-controls="usage-guide">使い方</button>
@@ -253,26 +253,48 @@
               <button type="button" id="btn-cal-next" class="btn btn-sm" aria-label="次の月へ">›</button>
               <button type="button" id="btn-shift-zoom" class="btn btn-sm btn-shift-zoom" aria-pressed="false" aria-controls="shift-calendar-wrap">拡大</button>
             </div>
+            <div id="shift-view-toggle" class="shift-view-toggle" role="group" aria-label="シフト表示形式">
+              <button type="button" id="btn-shift-view-cal" class="shift-view-btn active" aria-pressed="true">カレンダー</button>
+              <button type="button" id="btn-shift-view-list" class="shift-view-btn" aria-pressed="false">リスト</button>
+            </div>
           </div>
 
           <!-- 保存済みシフトを選んで日付をポンポン押せるスタンプバー -->
           <div class="shift-stamp-section">
             <div id="shift-stamp-bar" class="stamp-bar" role="toolbar" aria-label="シフト入力モード切替"></div>
-            <p id="shift-stamp-hint" class="stamp-hint">日付タップでその日のシフト編集シートが開きます</p>
+            <p id="shift-stamp-hint" class="stamp-hint">左右スワイプで月切替・日付タップで下に詳細表示</p>
           </div>
 
-          <!-- 7列の月間カレンダー（標準表示 / 拡大表示切替ラッパー） -->
-          <div id="shift-calendar-wrap" class="cal-wrap">
-            <div class="cal-weekdays" aria-hidden="true">
-              <span class="is-sun">日</span>
-              <span>月</span>
-              <span>火</span>
-              <span>水</span>
-              <span>木</span>
-              <span>金</span>
-              <span class="is-sat">土</span>
+          <!-- カレンダー表示＋選択日のインライン予定パネル -->
+          <div id="shift-calendar-view">
+            <!-- 7列の月間カレンダー（標準表示 / 拡大表示切替ラッパー） -->
+            <div id="shift-calendar-wrap" class="cal-wrap">
+              <div class="cal-weekdays" aria-hidden="true">
+                <span class="is-sun">日</span>
+                <span>月</span>
+                <span>火</span>
+                <span>水</span>
+                <span>木</span>
+                <span>金</span>
+                <span class="is-sat">土</span>
+              </div>
+              <div id="shift-calendar-grid" class="cal-grid"></div>
             </div>
-            <div id="shift-calendar-grid" class="cal-grid"></div>
+
+            <div id="shift-inline-day-panel" class="shift-inline-day-panel">
+              <div class="shift-inline-day-header">
+                <span id="shift-inline-day-title" class="shift-inline-day-title num">--月--日 のシフト</span>
+                <span id="shift-inline-day-pay" class="tag num">登録なし</span>
+              </div>
+              <div id="shift-inline-day-list" class="shift-inline-day-list"></div>
+              <button type="button" id="btn-inline-add-shift" class="shift-inline-add-btn">+ シフトを追加</button>
+            </div>
+          </div>
+
+          <!-- 月間リスト表示 -->
+          <div id="shift-month-list-view" class="shift-month-list-view" hidden>
+            <div id="shift-month-list" class="shift-month-list"></div>
+            <button type="button" id="btn-list-add-shift" class="shift-inline-add-btn">+ シフトを追加</button>
           </div>
         </div>
       </div>
@@ -916,7 +938,7 @@
       <div class="settings-section">
         <div class="settings-section-label">
           <span>アプリの更新確認</span>
-          <span id="settings-version-label" class="tag num">現在 version 2.2.0</span>
+          <span id="settings-version-label" class="tag num">現在 version 2.3.1</span>
         </div>
         <button type="button" id="btn-check-update" class="btn w-full">最新版を確認して更新</button>
         <p id="update-status-msg" class="backup-msg" hidden></p>

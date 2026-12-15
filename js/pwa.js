@@ -7,22 +7,22 @@
  * スマホでサイト閲覧中は常に「インストール」ボタンからホーム画面へ追加できます。
  */
 
-import { PUBLIC_APP_URL } from './constants.js?v=24';
-import { renderQrSvg, downloadQrPng } from './qrCode.js?v=24';
+import { PUBLIC_APP_URL } from './constants.js?v=26';
+import { renderQrSvg, downloadQrPng } from './qrCode.js?v=26';
 import {
   closeOtherModals,
   bindModalBackdropClose,
   renderInstallModalPlatform,
   setInstallModalVisible
-} from './modals.js?v=24';
-import { byId, setText, setStatusMessage } from './domUtils.js?v=24';
+} from './modals.js?v=26';
+import { byId, setText, setStatusMessage, copyTextToClipboard } from './domUtils.js?v=26';
 
 /**
  * オフライン動作のための Service Worker（sw.js）を登録します。
  */
 function registerServiceWorker() {
   if ('serviceWorker' in navigator && window.isSecureContext) {
-    navigator.serviceWorker.register('./sw.js?v=24', { scope: './', updateViaCache: 'none' }).catch(() => {
+    navigator.serviceWorker.register('./sw.js?v=26', { scope: './', updateViaCache: 'none' }).catch(() => {
       // 未対応環境や登録失敗時でもアプリ本体の利用は止めない
     });
   }
@@ -81,30 +81,6 @@ function getCurrentAppInstallUrl() {
     return buildInstallUrl(window.location.href);
   }
   return buildInstallUrl(`${window.location.origin}${window.location.pathname}`);
-}
-
-async function copyUrlToClipboard(text) {
-  if (navigator.clipboard?.writeText) {
-    try {
-      await navigator.clipboard.writeText(text);
-      return true;
-    } catch {
-      // Clipboard API 制限時は下のフォールバックを使用
-    }
-  }
-  try {
-    const textarea = document.createElement('textarea');
-    textarea.value = text;
-    textarea.setAttribute('readonly', '');
-    textarea.setAttribute('aria-hidden', 'true');
-    document.body.appendChild(textarea);
-    textarea.select();
-    const copied = document.execCommand('copy');
-    textarea.remove();
-    return Boolean(copied);
-  } catch {
-    return false;
-  }
 }
 
 /**
@@ -227,7 +203,7 @@ export function setupPWA() {
 
   // QRパネル内のURLコピー・PNG保存・URL切替ボタン
   byId('btn-copy-app-url')?.addEventListener('click', async () => {
-    const ok = await copyUrlToClipboard(getActiveQrTargetUrl());
+    const ok = await copyTextToClipboard(getActiveQrTargetUrl());
     setStatusMessage(
       'qr-feedback-msg',
       ok ? 'インストール用URLをコピーしました。' : 'URLのコピーに失敗しました。',

@@ -11,12 +11,9 @@ import {
   APP_THEMES,
   DEFAULT_WALL_LIMIT,
   DEFAULT_SHIFT_TIME_UNIT,
-  SHIFT_DEDUCTION_TYPES,
-  SHIFT_ADJUSTMENT_SIGNS,
   DEFAULT_WORKER_DEDUCTION_RATE,
   MAX_DAYS_IN_MONTH,
   MAX_HISTORY_ITEMS,
-  WEEKDAY_LABELS_JA,
   normalizeMode,
   getCurrentYearMonth,
   getTodayDateString,
@@ -25,43 +22,34 @@ import {
   getCategoriesForMode,
   getFormulaPresetsForMode,
   getRemainingDaysForCycle
-} from './constants.js?v=24';
+} from './constants.js?v=26';
 import {
   generateId,
   getActiveProfile,
   loadAppData,
   saveAppData,
-  upsertShiftTemplate,
   normalizeProfileCategories,
   isGuideDismissed,
   setGuideDismissed,
   loadThemePreference,
   saveThemePreference,
   loadShiftZoomPreference,
-  saveShiftZoomPreference,
   serializeBackupData,
   parseBackupJson
-} from './storage.js?v=24';
-import { calcMetrics } from './calculator.js?v=24';
+} from './storage.js?v=26';
+import { calcMetrics } from './calculator.js?v=26';
 import {
   normalizeTimeUnit,
-  normalizeShiftColor,
-  normalizeHourlyWage,
-  parseTimeToMinutes,
-  parseYearMonth,
-  formatYearMonth,
   shiftYearMonth,
   isValidDateString,
   getDefaultSelectedDateForMonth,
-  matchesShiftTemplate,
-  sortCalendarShifts,
-  calcPriorYearShiftGross,
-  calcStudentShiftSummary
-} from './shiftCalculator.js?v=24';
-import { setupUndoToast, showUndoToast } from './undoToast.js?v=24';
-import { exportVarExpensesCsv, exportStudentShiftsCsv } from './csvExporter.js?v=24';
-import { setupPWA } from './pwa.js?v=24';
-import { restoreInitialAccountSession, setupAuth } from './auth.js?v=24';
+  getMonthMoveDirection,
+  calcPriorYearShiftGross
+} from './shiftCalculator.js?v=26';
+import { setupUndoToast, showUndoToast } from './undoToast.js?v=26';
+import { exportVarExpensesCsv, exportStudentShiftsCsv } from './csvExporter.js?v=26';
+import { setupPWA } from './pwa.js?v=26';
+import { restoreInitialAccountSession, setupAuth } from './auth.js?v=26';
 import {
   isSettingsOpen,
   isGuideOpen,
@@ -77,26 +65,35 @@ import {
   setInstallModalVisible,
   setAuthModalVisible,
   setDaySheetVisible
-} from './modals.js?v=24';
-import { openEditModal, closeEditModal, bindEditModalActions } from './editModal.js?v=24';
-import { byId, readNumberInput, initTimeSelectGroup, setStatusMessage } from './domUtils.js?v=24';
-import { setupSubTabs, switchSubTab } from './subTabs.js?v=24';
+} from './modals.js?v=26';
+import { openEditModal, closeEditModal, bindEditModalActions } from './editModal.js?v=26';
+import {
+  byId,
+  readNumberInput,
+  initTimeSelectGroup,
+  bindHorizontalSwipe,
+  triggerCalendarSlideAnimation,
+  triggerBlobDownload
+} from './domUtils.js?v=26';
+import { setupShiftActions } from './shiftController.js?v=26';
+import { setupSubTabs, switchSubTab } from './subTabs.js?v=26';
 import {
   renderApp,
   applyTheme,
   switchTab,
   insertVariableAtCursor,
   showBackupFeedback
-} from './ui.js?v=24';
+} from './ui.js?v=26';
 
 restoreInitialAccountSession();
 
 /** アプリ全体で共有する現在のデータ状態 */
 let appData = loadAppData();
 
-/** カレンダーUIの一時操作状態（選択日・スタンプ種別・フォーム開閉・拡大・曜日一括登録） */
+/** カレンダーUIの一時操作状態（選択日・表示形式・スタンプ種別・フォーム開閉・拡大・曜日一括登録） */
 const shiftUiState = {
   selectedDate: getDefaultSelectedDateForMonth(appData.profiles.student.shiftMonth),
+  viewMode: 'calendar',
   activeStamp: 'select',
   isNewShiftFormOpen: false,
   isZoomed: loadShiftZoomPreference(),
@@ -194,6 +191,17 @@ function bindListToggle(listId, actionName, getListFn) {
     item.active = target.checked;
     commit();
   });
+}
+
+/**
+ * 指定配列プロパティから ID 一致項目を除外し、削除できたかを返します。
+ */
+function removeItemById(owner, prop, id) {
+  const list = owner?.[prop];
+  if (!Array.isArray(list)) return false;
+  const beforeLen = list.length;
+  owner[prop] = list.filter((entry) => entry.id !== id);
+  return owner[prop].length !== beforeLen;
 }
 
 /**
@@ -511,424 +519,6 @@ function bindIncomeInputs() {
   );
 }
 
-function appendCalendarShift(stu, draft, dateStr, templateId = null) {
-  stu.calendarShifts.push({
-    id: generateId(),
-    date: dateStr,
-    templateId,
-    label: draft.label,
-    startTime: draft.startTime,
-    endTime: draft.endTime,
-    breakMinutes: draft.breakMinutes,
-    hourlyWage: draft.hourlyWage ?? null,
-    color: draft.color
-  });
-  sortCalendarShifts(stu.calendarShifts);
-}
-
-/**
- * 指定日（YYYY-MM-DD）に対して保存済みシフト内容をワンタップでON/OFF切り替えします。
- */
-function toggleTemplateOnDate(dateStr, tpl) {
-  const stu = appData.profiles.student;
-  const alreadyExists = stu.calendarShifts.some((s) => s.date === dateStr && matchesShiftTemplate(s, tpl));
-
-  if (alreadyExists) {
-    stu.calendarShifts = stu.calendarShifts.filter((s) => !(s.date === dateStr && matchesShiftTemplate(s, tpl)));
-  } else {
-    appendCalendarShift(stu, tpl, dateStr, tpl.id);
-  }
-  commit();
-}
-
-function readShiftDraftFromForm() {
-  const labelEl = byId('shift-label');
-  const colorEl = byId('shift-color');
-  const startEl = byId('shift-start');
-  const endEl = byId('shift-end');
-  const wageEl = byId('shift-custom-wage');
-  if (!startEl || !endEl) return null;
-
-  const startTime = startEl.value.trim();
-  const endTime = endEl.value.trim();
-  const startMin = parseTimeToMinutes(startTime);
-  const endMin = parseTimeToMinutes(endTime);
-  if (startMin === null || endMin === null || startMin === endMin) return null;
-
-  return {
-    label: labelEl?.value.trim() || 'シフト',
-    color: normalizeShiftColor(colorEl?.value),
-    startTime,
-    endTime,
-    breakMinutes: Math.round(readNumberInput('shift-break', { min: 0, max: 720, fallback: 0 })),
-    hourlyWage: normalizeHourlyWage(wageEl?.value)
-  };
-}
-
-function resetNewShiftForm() {
-  const labelEl = byId('shift-label');
-  const breakEl = byId('shift-break');
-  const wageEl = byId('shift-custom-wage');
-  if (labelEl) labelEl.value = '';
-  if (breakEl) breakEl.value = '0';
-  if (wageEl) wageEl.value = '';
-  shiftUiState.isNewShiftFormOpen = false;
-}
-
-/**
- * シフトカレンダーの月移動・拡大表示・スタンプ連続入力・日付セル選択を登録します。
- */
-function bindShiftCalendarActions(stuProfile) {
-  const moveMonth = (nextYm) => {
-    stuProfile().shiftMonth = nextYm;
-    shiftUiState.selectedDate = getDefaultSelectedDateForMonth(nextYm);
-    commit();
-  };
-
-  byId('btn-cal-prev')?.addEventListener('click', () => {
-    moveMonth(shiftYearMonth(stuProfile().shiftMonth, -1));
-  });
-  byId('btn-cal-next')?.addEventListener('click', () => {
-    moveMonth(shiftYearMonth(stuProfile().shiftMonth, 1));
-  });
-  byId('btn-cal-today')?.addEventListener('click', () => {
-    moveMonth(getCurrentYearMonth());
-  });
-
-  // カレンダー表示サイズ（標準表示 / 拡大表示）の切り替え
-  byId('btn-shift-zoom')?.addEventListener('click', () => {
-    shiftUiState.isZoomed = !shiftUiState.isZoomed;
-    saveShiftZoomPreference(shiftUiState.isZoomed);
-    renderAllViews();
-  });
-
-  // スタンプ連続入力モードの切り替え
-  byId('shift-stamp-bar')?.addEventListener('click', (event) => {
-    const chip = event.target.closest('[data-stamp]');
-    if (!chip) return;
-    shiftUiState.activeStamp = chip.dataset.stamp;
-    renderAllViews();
-  });
-
-  // カレンダーの日付セルタップ（選択・スタンプON/OFF・消去）
-  byId('shift-calendar-grid')?.addEventListener('click', (event) => {
-    const cell = event.target.closest('.cal-cell[data-date]');
-    if (!cell) return;
-    const dateStr = cell.dataset.date;
-    if (!isValidDateString(dateStr)) return;
-
-    const stu = stuProfile();
-    shiftUiState.selectedDate = dateStr;
-    const stamp = shiftUiState.activeStamp;
-
-    if (stamp === 'erase') {
-      const beforeCount = stu.calendarShifts.length;
-      if (beforeCount > 0) {
-        const snapshot = cloneAppDataSnapshot();
-        stu.calendarShifts = stu.calendarShifts.filter((s) => s.date !== dateStr);
-        if (stu.calendarShifts.length !== beforeCount) {
-          commit();
-          showUndoForSnapshot(`${dateStr} のシフトを消去しました`, snapshot);
-          return;
-        }
-      }
-      renderAllViews();
-      return;
-    }
-
-    if (stamp.startsWith('tpl:')) {
-      const tplId = Number(stamp.slice(4));
-      const tpl = stu.shiftTemplates.find((t) => t.id === tplId);
-      if (tpl) {
-        toggleTemplateOnDate(dateStr, tpl);
-        return;
-      }
-      shiftUiState.activeStamp = 'select';
-    }
-
-    renderAllViews();
-    setDaySheetVisible(true);
-  });
-
-  byId('btn-open-day-sheet')?.addEventListener('click', () => {
-    ensureValidSelectedDate();
-    renderAllViews();
-    setDaySheetVisible(true);
-  });
-  byId('btn-close-day-sheet')?.addEventListener('click', () => {
-    setDaySheetVisible(false);
-  });
-  bindModalBackdropClose('selected-day-modal', () => {
-    setDaySheetVisible(false);
-  });
-}
-
-async function copyTextToClipboard(text) {
-  if (navigator.clipboard?.writeText) {
-    try {
-      await navigator.clipboard.writeText(text);
-      return true;
-    } catch {
-      // Clipboard API 制限時は下のテキストエリア経由へフォールバック
-    }
-  }
-
-  try {
-    const textarea = document.createElement('textarea');
-    textarea.value = text;
-    textarea.setAttribute('readonly', '');
-    textarea.setAttribute('aria-hidden', 'true');
-    document.body.appendChild(textarea);
-    textarea.select();
-    const copied = document.execCommand('copy');
-    textarea.remove();
-    return Boolean(copied);
-  } catch {
-    return false;
-  }
-}
-
-function formatMonthlyShiftText(stu) {
-  const summary = calcStudentShiftSummary(stu);
-  if (summary.monthShiftDetails.length === 0) return '';
-
-  const { year, month } = parseYearMonth(summary.shiftMonth);
-  const lines = summary.monthShiftDetails.map((s) => {
-    const [, m, d] = s.date.split('-').map(Number);
-    const weekday = new Date(year, m - 1, d).getDay();
-    const wdLabel = WEEKDAY_LABELS_JA[weekday] || '';
-    return `${m}/${d}(${wdLabel}) ${s.startTime}〜${s.endTime} ${s.label}`;
-  });
-
-  return [
-    `【${year}年${month}月 シフト予定】`,
-    ...lines,
-    `合計：${summary.activeShiftDays}日 / ${summary.totalHours}時間`
-  ].join('\n');
-}
-
-/**
- * 曜日一括シフト登録・シフト表テキストコピー・日別シフト編集/削除・テンプレート操作を登録します。
- */
-function bindShiftTemplateAndFormActions(stuProfile) {
-  byId('selected-day-list')?.addEventListener('click', (event) => {
-    const editBtn = event.target.closest('[data-action="edit-cal-shift"]');
-    if (!editBtn) return;
-    openEditModal(appData, 'cal-shift', Number(editBtn.dataset.id));
-  });
-
-  bindListDelete(
-    'selected-day-list',
-    'delete-cal-shift',
-    (id) => {
-      const stu = stuProfile();
-      const beforeLen = stu.calendarShifts.length;
-      stu.calendarShifts = stu.calendarShifts.filter((entry) => entry.id !== id);
-      return stu.calendarShifts.length !== beforeLen;
-    },
-    'シフトを1件削除しました'
-  );
-
-  byId('btn-copy-shift-text')?.addEventListener('click', async () => {
-    const stu = stuProfile();
-    const text = formatMonthlyShiftText(stu);
-    if (!text) {
-      setStatusMessage('shift-copy-status', '表示中の月にコピーできるシフトがありません。', true);
-      return;
-    }
-    const ok = await copyTextToClipboard(text);
-    setStatusMessage(
-      'shift-copy-status',
-      ok ? '今月のシフト予定をクリップボードにコピーしました。' : 'コピーに失敗しました。',
-      !ok
-    );
-  });
-
-  byId('btn-toggle-bulk-shift')?.addEventListener('click', () => {
-    shiftUiState.isBulkPanelOpen = !shiftUiState.isBulkPanelOpen;
-    renderAllViews();
-  });
-
-  byId('bulk-weekday-picker')?.addEventListener('click', (event) => {
-    const btn = event.target.closest('.weekday-btn[data-weekday]');
-    if (!btn) return;
-    const wd = Number(btn.dataset.weekday);
-    if (shiftUiState.bulkWeekdays.has(wd)) {
-      shiftUiState.bulkWeekdays.delete(wd);
-    } else {
-      shiftUiState.bulkWeekdays.add(wd);
-    }
-    renderAllViews();
-  });
-
-  byId('btn-apply-bulk-shift')?.addEventListener('click', () => {
-    const stu = stuProfile();
-    const tplId = Number(byId('bulk-shift-template')?.value);
-    const tpl = stu.shiftTemplates.find((t) => t.id === tplId);
-    if (!tpl) {
-      setStatusMessage('shift-copy-status', '先にシフト内容を1つ以上保存してください。', true);
-      return;
-    }
-    if (shiftUiState.bulkWeekdays.size === 0) {
-      setStatusMessage('shift-copy-status', '登録する曜日を1つ以上選択してください。', true);
-      return;
-    }
-
-    const { year, month } = parseYearMonth(stu.shiftMonth);
-    const ymPrefix = formatYearMonth(year, month);
-    const daysInMonth = new Date(year, month, 0).getDate();
-    const snapshot = cloneAppDataSnapshot();
-    let addedCount = 0;
-
-    for (let day = 1; day <= daysInMonth; day += 1) {
-      const weekday = new Date(year, month - 1, day).getDay();
-      if (!shiftUiState.bulkWeekdays.has(weekday)) continue;
-      const dateStr = `${ymPrefix}-${String(day).padStart(2, '0')}`;
-      const alreadyExists = stu.calendarShifts.some((s) => s.date === dateStr && matchesShiftTemplate(s, tpl));
-      if (alreadyExists) continue;
-      appendCalendarShift(stu, tpl, dateStr, tpl.id);
-      addedCount += 1;
-    }
-
-    if (addedCount === 0) {
-      setStatusMessage('shift-copy-status', '選択した曜日にはすでに同じシフトが登録されています。');
-      return;
-    }
-
-    commit();
-    setStatusMessage('shift-copy-status', `${addedCount}日分のシフトを一括登録しました。`);
-    showUndoForSnapshot(`${addedCount}日分のシフトを一括登録しました`, snapshot);
-  });
-
-  byId('saved-shift-templates')?.addEventListener('click', (event) => {
-    const applyBtn = event.target.closest('[data-action="apply-template"]');
-    if (applyBtn) {
-      const tplId = Number(applyBtn.dataset.templateId);
-      const tpl = stuProfile().shiftTemplates.find((t) => t.id === tplId);
-      if (!tpl) return;
-      ensureValidSelectedDate();
-      toggleTemplateOnDate(shiftUiState.selectedDate, tpl);
-      return;
-    }
-
-    const editBtn = event.target.closest('[data-action="edit-template"]');
-    if (editBtn) {
-      openEditModal(appData, 'template', Number(editBtn.dataset.id));
-      return;
-    }
-
-    const delBtn = event.target.closest('[data-action="delete-template"]');
-    if (delBtn) {
-      const id = Number(delBtn.dataset.id);
-      const stu = stuProfile();
-      const beforeLen = stu.shiftTemplates.length;
-      const snapshot = cloneAppDataSnapshot();
-      const prevStamp = shiftUiState.activeStamp;
-      stu.shiftTemplates = stu.shiftTemplates.filter((t) => t.id !== id);
-      if (stu.shiftTemplates.length === beforeLen) return;
-      if (shiftUiState.activeStamp === `tpl:${id}`) {
-        shiftUiState.activeStamp = 'select';
-      }
-      commit();
-      showUndoForSnapshot('保存済みシフトを削除しました', snapshot, () => {
-        shiftUiState.activeStamp = prevStamp;
-      });
-    }
-  });
-
-  byId('btn-toggle-shift-form')?.addEventListener('click', () => {
-    shiftUiState.isNewShiftFormOpen = !shiftUiState.isNewShiftFormOpen;
-    renderAllViews();
-  });
-
-  // 新規シフトを「選択した日に追加」（保存チェックがONなら次回以降選べるようテンプレートも保存）
-  byId('shift-form')?.addEventListener('submit', (event) => {
-    event.preventDefault();
-    const draft = readShiftDraftFromForm();
-    if (!draft) return;
-
-    const stu = stuProfile();
-    ensureValidSelectedDate();
-    const shouldSaveTemplate = Boolean(byId('shift-save-template')?.checked);
-    const savedTpl = shouldSaveTemplate ? upsertShiftTemplate(stu, draft) : null;
-
-    appendCalendarShift(stu, draft, shiftUiState.selectedDate, savedTpl ? savedTpl.id : null);
-    resetNewShiftForm();
-    commit();
-  });
-
-  // 日付には入れず「シフト内容だけ保存」
-  byId('btn-save-template-only')?.addEventListener('click', () => {
-    const draft = readShiftDraftFromForm();
-    if (!draft) return;
-
-    upsertShiftTemplate(stuProfile(), draft);
-    resetNewShiftForm();
-    commit();
-  });
-}
-
-/**
- * 手当（＋）・まかない/交通費などの差し引き（−）追加・ON/OFF・削除を登録します。
- */
-function bindShiftDeductionActions(stuProfile) {
-  byId('shift-deduction-form')?.addEventListener('submit', (event) => {
-    event.preventDefault();
-    const nameEl = byId('deduct-name');
-    const signEl = byId('deduct-sign');
-    const typeEl = byId('deduct-type');
-    const amountEl = byId('deduct-amount');
-    if (!nameEl || !typeEl || !amountEl) return;
-
-    const name = nameEl.value.trim();
-    const amount = Math.round(Number(amountEl.value));
-    if (!name || !Number.isFinite(amount) || amount <= 0) return;
-
-    const sign = signEl?.value === SHIFT_ADJUSTMENT_SIGNS.ALLOWANCE
-      ? SHIFT_ADJUSTMENT_SIGNS.ALLOWANCE
-      : SHIFT_ADJUSTMENT_SIGNS.DEDUCT;
-    const type = typeEl.value === SHIFT_DEDUCTION_TYPES.PER_SHIFT
-      ? SHIFT_DEDUCTION_TYPES.PER_SHIFT
-      : SHIFT_DEDUCTION_TYPES.MONTHLY;
-
-    stuProfile().shiftDeductions.push({
-      id: generateId(),
-      name,
-      sign,
-      type,
-      amount,
-      active: true
-    });
-
-    nameEl.value = '';
-    amountEl.value = '';
-    commit();
-  });
-
-  bindListToggle('shift-deduction-list', 'toggle-deduction', () => stuProfile().shiftDeductions);
-  bindListDelete(
-    'shift-deduction-list',
-    'delete-deduction',
-    (id) => {
-      const stu = stuProfile();
-      const beforeLen = stu.shiftDeductions.length;
-      stu.shiftDeductions = stu.shiftDeductions.filter((entry) => entry.id !== id);
-      return stu.shiftDeductions.length !== beforeLen;
-    },
-    '手当・差し引き項目を削除しました'
-  );
-}
-
-/**
- * 学生モードのカレンダー・テンプレート・新規作成・差し引き操作をまとめて登録します。
- */
-function bindStudentShiftActions() {
-  const stuProfile = () => appData.profiles.student;
-  bindShiftCalendarActions(stuProfile);
-  bindShiftTemplateAndFormActions(stuProfile);
-  bindShiftDeductionActions(stuProfile);
-}
-
 function bindExpenseSections() {
   // 変動費フォームの日付欄に今日の日付を初期セット
   const newVarDateEl = byId('new-var-date');
@@ -1007,34 +597,36 @@ function bindExpenseSections() {
   bindListDelete(
     'fixed-list',
     'delete-fixed',
-    (id) => {
-      const profile = getActiveProfile(appData);
-      const beforeLen = profile.fixedExpenses.length;
-      profile.fixedExpenses = profile.fixedExpenses.filter((entry) => entry.id !== id);
-      return profile.fixedExpenses.length !== beforeLen;
-    },
+    (id) => removeItemById(getActiveProfile(appData), 'fixedExpenses', id),
     '固定費を1件削除しました'
   );
 
-  // 支出カレンダー（ノーマネーデー・月移動・日付絞り込み）
-  const moveExpenseMonth = (nextYm) => {
+  // 支出カレンダー（ノーマネーデー・月移動・スワイプ切替・日付絞り込み）
+  const moveExpenseMonth = (nextYm, direction = null) => {
     expenseUiState.month = nextYm;
     if (expenseUiState.selectedDate && !expenseUiState.selectedDate.startsWith(`${nextYm}-`)) {
       expenseUiState.selectedDate = '';
     }
     renderAllViews();
+    triggerCalendarSlideAnimation(byId('expense-calendar-grid'), direction);
   };
 
   byId('btn-exp-cal-prev')?.addEventListener('click', () => {
-    moveExpenseMonth(shiftYearMonth(expenseUiState.month, -1));
+    moveExpenseMonth(shiftYearMonth(expenseUiState.month, -1), 'prev');
   });
   byId('btn-exp-cal-next')?.addEventListener('click', () => {
-    moveExpenseMonth(shiftYearMonth(expenseUiState.month, 1));
+    moveExpenseMonth(shiftYearMonth(expenseUiState.month, 1), 'next');
   });
   byId('btn-exp-cal-today')?.addEventListener('click', () => {
-    expenseUiState.month = getCurrentYearMonth();
+    const prevYm = expenseUiState.month;
+    const todayYm = getCurrentYearMonth();
     expenseUiState.selectedDate = '';
-    renderAllViews();
+    moveExpenseMonth(todayYm, getMonthMoveDirection(prevYm, todayYm));
+  });
+
+  bindHorizontalSwipe(byId('expense-calendar-grid'), {
+    onSwipeLeft: () => moveExpenseMonth(shiftYearMonth(expenseUiState.month, 1), 'next'),
+    onSwipeRight: () => moveExpenseMonth(shiftYearMonth(expenseUiState.month, -1), 'prev')
   });
 
   byId('expense-calendar-grid')?.addEventListener('click', (event) => {
@@ -1165,12 +757,7 @@ function bindExpenseSections() {
   bindListDelete(
     'var-list',
     'delete-var',
-    (id) => {
-      const profile = getActiveProfile(appData);
-      const beforeLen = profile.varExpenses.length;
-      profile.varExpenses = profile.varExpenses.filter((entry) => entry.id !== id);
-      return profile.varExpenses.length !== beforeLen;
-    },
+    (id) => removeItemById(getActiveProfile(appData), 'varExpenses', id),
     '変動費を1件削除しました'
   );
 }
@@ -1230,12 +817,7 @@ function bindHistorySection() {
   bindListDelete(
     'history-list',
     'delete-history',
-    (id) => {
-      const profile = getActiveProfile(appData);
-      const beforeLen = profile.history.length;
-      profile.history = profile.history.filter((entry) => entry.id !== id);
-      return profile.history.length !== beforeLen;
-    },
+    (id) => removeItemById(getActiveProfile(appData), 'history', id),
     '月次履歴を1件削除しました'
   );
 }
@@ -1294,12 +876,7 @@ function bindFormulaActions() {
   bindListDelete(
     'formula-list',
     'delete-formula',
-    (id) => {
-      const profile = getActiveProfile(appData);
-      const beforeLen = profile.formulas.length;
-      profile.formulas = profile.formulas.filter((entry) => entry.id !== id);
-      return profile.formulas.length !== beforeLen;
-    },
+    (id) => removeItemById(getActiveProfile(appData), 'formulas', id),
     '計算式を1件削除しました'
   );
 }
@@ -1308,16 +885,8 @@ function bindBackupAndResetActions() {
   byId('btn-export-json')?.addEventListener('click', () => {
     const jsonStr = serializeBackupData(appData);
     const blob = new Blob([jsonStr], { type: 'application/json' });
-    const url = URL.createObjectURL(blob);
     const dateStamp = new Date().toISOString().slice(0, 10);
-
-    const link = document.createElement('a');
-    link.href = url;
-    link.download = `campus-wallet-backup-${dateStamp}.json`;
-    document.body.appendChild(link);
-    link.click();
-    link.remove();
-    URL.revokeObjectURL(url);
+    triggerBlobDownload(blob, `campus-wallet-backup-${dateStamp}.json`);
 
     showBackupFeedback('学生・社会人両方のバックアップ（JSON）を書き出しました。');
   });
@@ -1404,7 +973,18 @@ function init() {
   bindTabEvents();
   bindSettingsInputs();
   bindIncomeInputs();
-  bindStudentShiftActions();
+  setupShiftActions({
+    getAppData: () => appData,
+    shiftUiState,
+    commit,
+    renderAllViews,
+    cloneAppDataSnapshot,
+    showUndoForSnapshot,
+    ensureValidSelectedDate,
+    bindListToggle,
+    bindListDelete,
+    removeItemById
+  });
   bindExpenseSections();
   bindHistorySection();
   bindFormulaActions();

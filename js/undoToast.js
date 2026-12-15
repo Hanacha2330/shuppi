@@ -6,7 +6,7 @@
  * 「元に戻す」ボタンから直前のスナップショットへ復元できるようにします。
  */
 
-import { byId } from './domUtils.js?v=24';
+import { byId } from './domUtils.js?v=26';
 
 let pendingUndoCallback = null;
 let autoHideTimerId = null;

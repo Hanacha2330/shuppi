@@ -6,7 +6,8 @@
  * 生成し、ブラウザからファイルダウンロードできるようにします。
  */
 
-import { calcStudentShiftSummary } from './shiftCalculator.js?v=24';
+import { calcStudentShiftSummary } from './shiftCalculator.js?v=26';
+import { triggerBlobDownload } from './domUtils.js?v=26';
 
 /**
  * RFC 4180 に準拠して CSV の1セル分をクォート・エスケープします。
@@ -34,15 +35,7 @@ function downloadCsvFile(filename, rows) {
     .join('\r\n');
 
   const blob = new Blob([`\uFEFF${csvContent}`], { type: 'text/csv;charset=utf-8;' });
-  const url = URL.createObjectURL(blob);
-  const link = document.createElement('a');
-  link.href = url;
-  link.download = filename;
-  link.hidden = true;
-  document.body.appendChild(link);
-  link.click();
-  document.body.removeChild(link);
-  window.setTimeout(() => URL.revokeObjectURL(url), 1000);
+  triggerBlobDownload(blob, filename);
 }
 
 /**

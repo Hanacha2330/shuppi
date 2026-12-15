@@ -17,7 +17,7 @@ import {
   SHIFT_COLORS,
   WEEKDAY_LABELS_JA,
   getCurrentYearMonth
-} from './constants.js?v=24';
+} from './constants.js?v=26';
 
 const MINUTES_PER_DAY = 24 * 60;
 
@@ -40,6 +40,18 @@ export function normalizeTimeUnit(unit) {
  */
 export function normalizeShiftColor(color) {
   return SHIFT_COLORS.includes(color) ? color : 'navy';
+}
+
+/**
+ * 2つの年月（"YYYY-MM"）を比較して移動方向（'prev' / 'next' / null）を返します。
+ *
+ * @param {string} fromYm
+ * @param {string} toYm
+ * @returns {'prev'|'next'|null}
+ */
+export function getMonthMoveDirection(fromYm, toYm) {
+  if (!fromYm || !toYm || fromYm === toYm) return null;
+  return toYm < fromYm ? 'prev' : 'next';
 }
 
 /**
@@ -349,6 +361,22 @@ export function calcSingleShift(shift, baseWage, timeUnit, options = {}) {
   };
 }
 
+function createAdjacentMonthCell(dateObj) {
+  const adjYear = dateObj.getFullYear();
+  const adjMonth = dateObj.getMonth() + 1;
+  const adjDay = dateObj.getDate();
+  return {
+    isEmpty: false,
+    isOtherMonth: true,
+    date: `${formatYearMonth(adjYear, adjMonth)}-${String(adjDay).padStart(2, '0')}`,
+    day: adjDay,
+    weekday: dateObj.getDay(),
+    shifts: [],
+    dayPay: 0,
+    dayPayableMinutes: 0
+  };
+}
+
 /**
  * 指定月（`"YYYY-MM"`）の7列カレンダーセル配列を生成します。
  * 未計算のシフト配列と時給・時間単位を渡しても、calcSingleShift 済みの配列を渡しても動作します。
@@ -380,7 +408,8 @@ export function buildCalendarCells(ymStr, calendarShifts, wage = 0, timeUnit = D
 
   const cells = [];
   for (let i = 0; i < firstWeekday; i += 1) {
-    cells.push({ isEmpty: true });
+    const adjDate = new Date(year, month - 1, 1 - firstWeekday + i);
+    cells.push(createAdjacentMonthCell(adjDate));
   }
 
   for (let day = 1; day <= daysInMonth; day += 1) {
@@ -392,6 +421,7 @@ export function buildCalendarCells(ymStr, calendarShifts, wage = 0, timeUnit = D
 
     cells.push({
       isEmpty: false,
+      isOtherMonth: false,
       date: dateStr,
       day,
       weekday,
@@ -401,8 +431,11 @@ export function buildCalendarCells(ymStr, calendarShifts, wage = 0, timeUnit = D
     });
   }
 
+  let trailingOffset = 1;
   while (cells.length % 7 !== 0) {
-    cells.push({ isEmpty: true });
+    const adjDate = new Date(year, month - 1, daysInMonth + trailingOffset);
+    cells.push(createAdjacentMonthCell(adjDate));
+    trailingOffset += 1;
   }
 
   return cells;
